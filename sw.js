@@ -1,5 +1,5 @@
 /* Service Worker — صيدلية السلطان */
-const CACHE = 'sultan-mobile-v1';
+const CACHE = 'sultan-mobile-v3';
 const SHELL = ['./', './index.html', './app.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -9,16 +9,16 @@ self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {
-  const url = new URL(e.request.url);
-  if (e.request.method !== 'GET') return;
-  // data.json: الشبكة أولاً (أحدث بيانات) ثم المحفوظ
-  if (url.pathname.endsWith('/data.json') || url.pathname.endsWith('data.json')) {
-    e.respondWith(
-      fetch(e.request).then(r => { const c = r.clone(); caches.open(CACHE).then(ca => ca.put(e.request, c)); return r; })
-        .catch(() => caches.match(e.request))
-    );
+  const req = e.request; if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  const isIcon = /\.(png|webmanifest)$/.test(url.pathname);
+  // الأيقونات والمانيفست: المحفوظ أولاً (ثابتة). كل ما عداها (html/js/data.json): الشبكة أولاً ليصل التحديث دائماً
+  if (isIcon) {
+    e.respondWith(caches.match(req).then(c => c || fetch(req).then(r => { const cc = r.clone(); if (r.ok) caches.open(CACHE).then(ca => ca.put(req, cc)); return r; })));
     return;
   }
-  // باقي الملفات: المحفوظ أولاً (أسرع، يعمل دون إنترنت) ثم الشبكة
-  e.respondWith(caches.match(e.request).then(c => c || fetch(e.request).then(r => { const cc = r.clone(); if (r.ok) caches.open(CACHE).then(ca => ca.put(e.request, cc)); return r; })));
+  e.respondWith(
+    fetch(req).then(r => { const c = r.clone(); if (r.ok) caches.open(CACHE).then(ca => ca.put(req, c)); return r; })
+      .catch(() => caches.match(req).then(c => c || caches.match('./index.html')))
+  );
 });
