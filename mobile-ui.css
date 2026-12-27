@@ -1,0 +1,104 @@
+/* ============================================================
+   mobile-ui.css — طبقة تجربة الجوال لتطبيق صيدلية السلطان
+   تُطبَّق فقط عندما يضيف mobile-ui.js الصنف body.mb (شاشات ≤ 860px).
+   لا تمسّ البرنامج المكتبي.
+   ============================================================ */
+:root{ --mb-nav:64px; --mb-navy:#1A2D5A; --mb-sky:#2EB6E8; --mb-gold:#C9A227;
+  --mb-safe-b:env(safe-area-inset-bottom,0px); --mb-safe-t:env(safe-area-inset-top,0px); }
+
+/* ---------- الشريط العلوي المبسّط ---------- */
+body.mb #bar{
+  display:flex; align-items:center; flex-wrap:wrap; gap:8px;
+  position:sticky; top:0; z-index:35;
+  padding:10px 12px; padding-top:calc(10px + var(--mb-safe-t));
+  background:var(--mb-navy); box-shadow:0 2px 10px rgba(10,20,45,.18);
+}
+body.mb #bar #navToggle{ display:inline-flex; align-items:center; justify-content:center;
+  width:42px; height:42px; font-size:20px; background:rgba(255,255,255,.14); color:#fff; border-radius:11px; flex:none; margin:0; }
+body.mb #bar h1#pageTitle{ flex:1 1 auto; min-width:0; font-size:17px; color:#fff; margin:0;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+body.mb #bar .mb-ic{ width:42px; height:42px; flex:none; display:inline-flex; align-items:center; justify-content:center;
+  font-size:19px; background:rgba(255,255,255,.14); color:#fff; border:0; border-radius:11px; }
+body.mb #bar .mb-ic.on{ background:var(--mb-sky); color:#06263a; }
+
+/* ---------- لوحة الأدوات والفلاتر (منزلقة) ---------- */
+body.mb #bar .bar-ctl{ display:none; }
+body.mb.ctl-open #bar .bar-ctl{
+  display:flex; flex-wrap:wrap; align-items:center; gap:10px;
+  flex-basis:100%; width:100%; margin-top:6px;
+  max-height:66vh; overflow:auto; -webkit-overflow-scrolling:touch;
+  background:#fff; border-radius:14px; padding:14px; box-shadow:0 10px 30px rgba(10,20,45,.25);
+}
+body:not(.mb) #bar .bar-ctl{ display:flex; } /* أمان: لو أُزيل الصنف */
+body.mb.ctl-open #bar .bar-ctl > *{ margin:0; }
+body.mb.ctl-open #bar .bar-ctl .seg{ display:flex; width:100%; }
+body.mb.ctl-open #bar .bar-ctl .seg button{ flex:1; min-height:42px; font-size:14px; }
+body.mb.ctl-open #bar .bar-ctl select,
+body.mb.ctl-open #bar .bar-ctl input{ flex:1 1 44%; min-width:130px; min-height:42px; font-size:14px; }
+body.mb.ctl-open #bar .bar-ctl button{ min-height:42px; font-size:14px; padding:0 14px; }
+body.mb.ctl-open #bar .bar-ctl .pri,
+body.mb.ctl-open #bar .bar-ctl .gold{ flex:1 1 100%; }
+/* عنوان صغير فوق اللوحة */
+body.mb.ctl-open #bar .bar-ctl::before{ content:"الأدوات والفلاتر"; flex-basis:100%; font-weight:800; color:var(--mb-navy); font-size:13px; margin-bottom:2px; }
+
+/* ---------- الدرج الجانبي (القائمة الكاملة) ---------- */
+body.mb #app{ display:block; }
+body.mb #side{ position:fixed; top:0; right:0; bottom:0; width:290px; max-width:88vw; z-index:60;
+  transform:translateX(102%); transition:transform .26s cubic-bezier(.4,0,.2,1);
+  box-shadow:-6px 0 30px rgba(10,20,45,.3); overflow:auto; padding-top:var(--mb-safe-t); }
+body.mb #app.nav-open #side{ transform:translateX(0); }
+body.mb #navBackdrop{ display:none; position:fixed; inset:0; background:rgba(10,20,45,.5); z-index:55; }
+body.mb #app.nav-open #navBackdrop{ display:block; }
+body.mb #main{ width:100%; min-width:0; }
+
+/* ---------- محتوى الصفحة ---------- */
+body.mb #view{ padding:12px !important; padding-bottom:calc(var(--mb-nav) + var(--mb-safe-b) + 24px) !important; }
+body.mb .kpis{ grid-template-columns:1fr 1fr !important; gap:10px !important; }
+body.mb .grid.g2, body.mb .grid.g3, body.mb .grid.g4{ grid-template-columns:1fr !important; }
+@media(max-width:400px){ body.mb .kpis{ grid-template-columns:1fr !important; } }
+
+/* تبويبات الـ hub: تمرير أفقي سلس */
+body.mb .hub-tabs{ overflow-x:auto; -webkit-overflow-scrolling:touch; flex-wrap:nowrap !important; gap:8px; padding-bottom:4px; }
+body.mb .hub-tabs::-webkit-scrollbar{ height:0; }
+body.mb .hub-tabs button{ flex:none; min-height:38px; }
+
+/* الجداول: حاوية تمرير أفقي واضحة */
+body.mb .tw, body.mb .card{ overflow-x:auto; -webkit-overflow-scrolling:touch; }
+body.mb table{ font-size:13px; min-width:max-content; }
+body.mb table th, body.mb table td{ padding:9px 8px !important; white-space:nowrap; }
+body.mb .tw::-webkit-scrollbar{ height:6px; }
+body.mb .tw::-webkit-scrollbar-thumb{ background:rgba(46,182,232,.5); border-radius:4px; }
+
+/* رأس الصفحة (breadcrumb) أصغر */
+body.mb .ph{ flex-wrap:wrap; gap:6px; }
+body.mb .ph-d{ font-size:12px; }
+
+/* أزرار عامة ألمس أكبر */
+body.mb .card .btn, body.mb button.btn{ min-height:40px; }
+
+/* ---------- العناصر العائمة: رفعها فوق الشريط السفلي ---------- */
+body.mb #homeFab{ display:none !important; }
+body.mb #duaBuddy{ display:none !important; }
+body.mb #ghazlBot{ bottom:calc(var(--mb-nav) + var(--mb-safe-b) + 12px) !important; transform:scale(.82); transform-origin:bottom left; }
+body.mb #toTop{ bottom:calc(var(--mb-nav) + var(--mb-safe-b) + 70px) !important; }
+
+/* ---------- شريط التنقّل السفلي ---------- */
+#mbBottom{ display:none; }
+body.mb #mbBottom{
+  display:flex; position:fixed; left:0; right:0; bottom:0; z-index:58;
+  background:#fff; border-top:1px solid #e6ecf5;
+  box-shadow:0 -4px 20px rgba(10,20,45,.12);
+  padding-bottom:var(--mb-safe-b);
+  height:calc(var(--mb-nav) + var(--mb-safe-b));
+}
+body.mb.dark #mbBottom, body.mb[data-theme="dark"] #mbBottom{ background:#15223f; border-top-color:#24375f; }
+#mbBottom a, #mbBottom button{
+  flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;
+  background:none; border:0; color:#8795ad; font-family:inherit; font-size:11px; font-weight:700;
+  text-decoration:none; padding:6px 2px; cursor:pointer; -webkit-tap-highlight-color:transparent;
+}
+#mbBottom .mb-i-ic{ font-size:21px; line-height:1; }
+#mbBottom a.on, #mbBottom button.on{ color:var(--mb-sky); }
+#mbBottom a.on .mb-i-ic{ transform:translateY(-1px); }
+#mbBottom .mb-badge{ position:absolute; top:5px; margin-inline-start:20px; background:#e74c3c; color:#fff;
+  font-size:9px; min-width:15px; height:15px; border-radius:8px; display:grid; place-items:center; padding:0 3px; }
