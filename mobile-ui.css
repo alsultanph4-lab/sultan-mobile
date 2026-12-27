@@ -62,12 +62,14 @@ body.mb .hub-tabs{ overflow-x:auto; -webkit-overflow-scrolling:touch; flex-wrap:
 body.mb .hub-tabs::-webkit-scrollbar{ height:0; }
 body.mb .hub-tabs button{ flex:none; min-height:38px; }
 
-/* الجداول: حاوية تمرير أفقي واضحة */
-body.mb .tw, body.mb .card{ overflow-x:auto; -webkit-overflow-scrolling:touch; }
-body.mb table{ font-size:13px; min-width:max-content; }
-body.mb table th, body.mb table td{ padding:9px 8px !important; white-space:nowrap; }
+/* الجداول: حاوية تمرير أفقي واضحة (على حاوية الجدول فقط — لا على البطاقات) */
+body.mb .tw{ overflow-x:auto; -webkit-overflow-scrolling:touch; }
+body.mb .tw table{ font-size:13px; }
+body.mb .tw table th, body.mb .tw table td{ padding:9px 8px !important; white-space:nowrap; }
 body.mb .tw::-webkit-scrollbar{ height:6px; }
 body.mb .tw::-webkit-scrollbar-thumb{ background:rgba(46,182,232,.5); border-radius:4px; }
+/* صفوف flex التي يجعلها mobile-ui.js تلتفّ (يمنع انكماش النص في عمود ضيّق) */
+body.mb #view .mb-wrap{ flex-wrap:wrap !important; }
 
 /* رأس الصفحة (breadcrumb) أصغر */
 body.mb .ph{ flex-wrap:wrap; gap:6px; }

@@ -93,6 +93,22 @@
     document.querySelectorAll('#mbBottom .mb-i').forEach(el => el.classList.toggle('on', el.dataset.k === act));
   }
 
+  /* ---- منع انكماش النص: اجعل صفوف flex الأفقية تلتفّ على الجوال ---- */
+  function fixFlex() {
+    if (!document.body.classList.contains('mb')) return;
+    const root = $('#view'); if (!root) return;
+    const els = root.getElementsByTagName('*');
+    for (let i = 0; i < els.length; i++) {
+      const el = els[i];
+      if (el._mbf) continue; el._mbf = 1;
+      const cs = getComputedStyle(el);
+      if ((cs.display === 'flex' || cs.display === 'inline-flex') && cs.flexWrap === 'nowrap'
+          && cs.flexDirection.indexOf('row') === 0 && el.children.length > 1) {
+        el.classList.add('mb-wrap');
+      }
+    }
+  }
+
   /* ---- إغلاق الدرج عند اختيار صفحة منه ---- */
   function wireDrawerClose() {
     const side = $('#side'); if (!side || side._mbw) return; side._mbw = true;
@@ -101,9 +117,9 @@
 
   /* ---- تشغيل ---- */
   function boot() {
-    setMb(); injectBarButtons(); buildBottom(); wireDrawerClose(); syncActive();
+    setMb(); injectBarButtons(); buildBottom(); wireDrawerClose(); fixFlex(); syncActive();
     const view = $('#view');
-    if (view && !view._mbObs) { view._mbObs = true; new MutationObserver(() => { injectBarButtons(); syncActive(); }).observe(view, { childList: true }); }
+    if (view && !view._mbObs) { view._mbObs = true; new MutationObserver(() => { injectBarButtons(); fixFlex(); syncActive(); }).observe(view, { childList: true }); }
   }
   window.addEventListener('resize', setMb);
   if (document.readyState !== 'loading') boot(); else document.addEventListener('DOMContentLoaded', boot);
