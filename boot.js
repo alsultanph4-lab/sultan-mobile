@@ -1,0 +1,94 @@
+'use strict';
+/* بوابة الجوال لصيدلية السلطان:
+   - رمز دخول (PIN) يفكّ تشفير البيانات الخام الكاملة (AES-GCM + PBKDF2، مضغوطة gzip)
+   - طبقة توافق window.api تعوّض عن Electron فيعمل كود المكتبي كما هو على الجوال */
+(function () {
+  const NOOP = () => { };
+  const toastMsg = m => { try { window.toast && window.toast(m); } catch (e) { } };
+  const NA = label => { toastMsg((label || 'هذه الميزة') + ' غير متاحة على الجوال'); return null; };
+
+  let _resolve; const UNLOCKED = new Promise(r => { _resolve = r; }); let PAYLOAD = null;
+
+  /* ---------- فك التشفير ---------- */
+  const b64d = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  async function deriveKey(pin, salt) {
+    const km = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 150000, hash: 'SHA-256' }, km, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  }
+  async function gunzip(bytes) { if (typeof DecompressionStream === 'undefined') return bytes; const ds = new DecompressionStream('gzip'); const ab = await new Response(new Blob([bytes]).stream().pipeThrough(ds)).arrayBuffer(); return new Uint8Array(ab); }
+  async function decrypt(pin, enc) {
+    const key = await deriveKey(pin, b64d(enc.salt));
+    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64d(enc.iv) }, key, b64d(enc.ct));
+    let bytes = new Uint8Array(pt); if (enc.gz) bytes = await gunzip(bytes);
+    return JSON.parse(new TextDecoder().decode(bytes));
+  }
+
+  /* ---------- شاشة رمز الدخول ---------- */
+  function showPin(err) {
+    let ov = document.getElementById('pinOverlay');
+    if (!ov) { ov = document.createElement('div'); ov.id = 'pinOverlay'; (document.body || document.documentElement).appendChild(ov); }
+    ov.innerHTML = `<div class="pin-box"><div class="pin-logo">س</div><h2>صيدلية السلطان</h2><p>أدخل رمز الدخول لعرض بيانات لوحة التحكم</p>
+      <input id="pinIn" type="password" inputmode="numeric" autocomplete="off" placeholder="رمز الدخول">
+      <button id="pinGo">دخول</button>${err ? `<div class="pin-err">${err}</div>` : ''}
+      <div class="pin-foot">البيانات مشفّرة ولا تُفتح إلا برمزك</div></div>`;
+    const inp = document.getElementById('pinIn'), go = document.getElementById('pinGo');
+    setTimeout(() => inp && inp.focus(), 150);
+    const submit = async () => {
+      const pin = (inp.value || '').trim(); if (!pin) return; go.disabled = true; go.textContent = 'جارٍ الفتح…';
+      try {
+        const r = await fetch('data.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) throw new Error('fetch'); const enc = await r.json();
+        const p = await decrypt(pin, enc);
+        PAYLOAD = p; try { ov.remove(); } catch (e) { } _resolve(p);
+      } catch (e) { go.disabled = false; go.textContent = 'دخول'; showPin('رمز غير صحيح أو تعذّر فتح البيانات'); }
+    };
+    go.onclick = submit; inp.onkeydown = e => { if (e.key === 'Enter') submit(); };
+  }
+  const startPin = () => showPin();
+  if (document.readyState !== 'loading') startPin(); else document.addEventListener('DOMContentLoaded', startPin);
+
+  /* ---------- طبقة التوافق ---------- */
+  const P = async () => PAYLOAD || (await UNLOCKED);
+  const LS = {
+    get(k, d) { try { const v = localStorage.getItem('st_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem('st_' + k, JSON.stringify(v)); } catch (e) { } return true; }
+  };
+  window.api = {
+    getSettings: async () => (await P()).set || {},
+    getMarket: async () => (await P()).market || {},
+    getLicense: async () => (await P()).lic || { active: true, mode: 'licensed' },
+    getContacts: async () => (await P()).contacts || [],
+    getSent: async () => (await P()).sent || {},
+    getCache: async () => (await P()).raw || null,
+    load: async () => { await P(); return { unchanged: true }; },
+    storeGet: async (n, d) => { const p = await P(); const S = p.store || {}; const local = LS.get(n, undefined); if (local !== undefined) return local; return Object.prototype.hasOwnProperty.call(S, n) ? S[n] : (d ?? null); },
+    storeSet: (n, v) => LS.set(n, v),
+    setSettings: v => LS.set('__settings', v), setMarket: v => LS.set('__market', v), setContacts: v => LS.set('__contacts', v), setSent: v => LS.set('__sent', v),
+    printHtml: () => NA('الطباعة'), pdfHtml: () => NA('حفظ PDF'), savePdf: () => NA('حفظ PDF'), pdfPaper: () => NA('الطباعة'),
+    saveExcel: () => NA('تصدير Excel'), saveHtml: () => NA('الحفظ'), saveImageData: () => NA('حفظ الصورة'), readExcel: () => NA('قراءة Excel'),
+    printers: async () => [], wasfatyImport: () => NA('استيراد وصفتي'),
+    bkState: async () => ({}), bkNow: () => NA('النسخ الاحتياطي'), bkOpen: NOOP, bkPick: () => NA('النسخ الاحتياطي'), bkRestore: () => NA('الاستعادة'),
+    ghUpload: async () => ({ ok: false, error: 'غير متاح على الجوال' }), ghCheck: async () => ({ ok: false, error: 'غير متاح على الجوال' }),
+    notify: NOOP, setFullScreen: NOOP, setZoom: NOOP, showFile: NOOP, openFile: NOOP, pickFile: () => NA('اختيار ملف'), pickLogo: () => NA('اختيار شعار'),
+    openExternal: u => { try { window.open(u, '_blank'); } catch (e) { } },
+    log: NOOP, getLog: async () => '', onGoPage: NOOP, onProgress: NOOP,
+    activate: async () => ({ ok: true, state: { active: true, mode: 'licensed' } }), restart: NOOP, updateCheck: async () => ({}), updateApply: NOOP,
+    sfdaFetch: () => NA('تحديث أسعار الهيئة'), sfdaDone: NOOP, importMarket: () => NA('استيراد الأسعار'),
+    aiAsk: async () => ({ text: 'المساعد الذكي متاح في النسخة المكتبية فقط.' }), waApi: NOOP
+  };
+
+  /* ---------- قائمة جانبية منزلقة للجوال + Service Worker ---------- */
+  function mobileNav() {
+    if (document.getElementById('navToggle')) return;
+    const bar = document.getElementById('bar'); if (!bar) return;
+    const btn = document.createElement('button'); btn.id = 'navToggle'; btn.setAttribute('aria-label', 'القائمة'); btn.innerHTML = '☰';
+    bar.insertBefore(btn, bar.firstChild);
+    const app = document.getElementById('app');
+    const ov = document.createElement('div'); ov.id = 'navBackdrop'; document.body.appendChild(ov);
+    const close = () => app && app.classList.remove('nav-open');
+    btn.onclick = () => app && app.classList.toggle('nav-open');
+    ov.onclick = close;
+    const side = document.getElementById('side'); if (side) side.addEventListener('click', e => { if (e.target.closest('a[data-page],a[data-hub]')) close(); });
+  }
+  document.addEventListener('DOMContentLoaded', () => { mobileNav(); setTimeout(mobileNav, 1500); });
+  if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { }));
+})();

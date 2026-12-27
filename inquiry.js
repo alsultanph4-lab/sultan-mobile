@@ -1,0 +1,291 @@
+'use strict';
+/* ================= صفحة الاستعلام: مسح باركود/QR أو بحث بالاسم ← كارت الصنف + كل حركاته ================= */
+(() => {
+  // تسجيل الصفحة في القائمة والأدوار
+  if (typeof NAV !== 'undefined' && !NAV.some(n => n[0] === 'inquiry')) NAV.push(['inquiry', 'الاستعلام']);
+  if (typeof NAV0 !== 'undefined' && !NAV0.some(n => n[0] === 'inquiry')) NAV0.push(['inquiry', 'الاستعلام', '🔎']);
+  if (typeof SOLO_I !== 'undefined') SOLO_I.inquiry = '🔎';
+  if (typeof PAGE_DESC !== 'undefined') PAGE_DESC.inquiry = 'استعلام عن صنف بالباركود/QR أو الاسم: كارت الصنف وكل حركاته';
+  if (typeof GROUPS !== 'undefined') { const g = GROUPS.find(x => x[0] === 'day'); if (g && !g[2].includes('inquiry')) g[2].splice(1, 0, 'inquiry'); }
+  try { ['pharm', 'acct'].forEach(r => { if (ROLE_DEF[r] && ROLE_DEF[r].pages && !ROLE_DEF[r].pages.includes('inquiry')) ROLE_DEF[r].pages.push('inquiry'); }); } catch { /* */ }
+
+  const IQ = () => (S.sub.iq ||= { sel: null, q: '', type: 'all', mode: 'all', from: '', to: '', dir: -1 });
+  const nn = s => (typeof normName === 'function' ? normName(s) : String(s || '').toLowerCase());
+
+  /* ---------- البحث والمسح ---------- */
+  function byCode(s) {
+    s = String(s || '').trim(); if (!s) return null; const P = S.D.P;
+    for (const id in P) if (String(P[id].code || '').trim() === s) return P[id];
+    // QR / GS1: الباركود مضمَّن داخل النص الممسوح
+    let best = null; for (const id in P) { const c = String(P[id].code || '').trim(); if (c.length >= 6 && s.includes(c)) { if (!best || c.length > String(best.code).length) best = P[id]; } }
+    if (best) return best;
+    // أرقام فقط: باركود مخزَّن كرقم أو بأصفار بادئة
+    const dn = x => { let d = String(x == null ? '' : x); if (/e/i.test(d)) { const n = Number(d); if (isFinite(n)) d = n.toLocaleString('fullwide', { useGrouping: false }); } return d.replace(/[^0-9]/g, '').replace(/^0+/, ''); };
+    const sd = dn(s); if (sd.length >= 6) { for (const id in P) if (dn(P[id].code) === sd) return P[id]; }
+    return null;
+  }
+  function searchName(q) {
+    const toks = nn(q).split(' ').filter(w => w.length >= 2); if (!toks.length) return [];
+    const P = S.D.P, out = [];
+    for (const id in P) { const p = P[id], name = nn(p.name), code = String(p.code || ''); if (toks.every(t => name.includes(t) || code.includes(t))) out.push(p); }
+    return out.sort((a, b) => (b.vel || 0) - (a.vel || 0) || (b.st || 0) - (a.st || 0)).slice(0, 60);
+  }
+  function doScan(raw) {
+    const q = IQ(); const p = byCode(raw);
+    if (p) { q.sel = p.id; q.q = ''; const i = $('#iqIn'); if (i) i.value = ''; iqRender(); return; }
+    const res = searchName(raw);
+    if (res.length === 1) { q.sel = res[0].id; q.q = ''; const i = $('#iqIn'); if (i) i.value = ''; }
+    else { q.q = raw; q.sel = null; }
+    iqRender();
+  }
+
+  /* ---------- حركات الصنف ---------- */
+  function moves(pid) {
+    const D = S.D, mv = [];
+    for (const h of D.SH) for (const l of h.lines) if (l.p === pid) mv.push({ d: h.d, m: h.m, k: 'sale', w: !!h.w, ty: h.w ? 'بيع وصفتي' : 'بيع', inv: h.id, q: l.q, unit: l.q ? l.tot / l.q : l.tot, val: l.tot, who: h.u || '—' });
+    for (const h of D.RH) for (const l of h.lines) if (l.p === pid) mv.push({ d: h.d, m: h.m ?? -1, k: 'sret', w: !!h.w, ty: 'مرتجع بيع', inv: h.id, q: -l.q, unit: l.q ? l.tot / l.q : l.tot, val: -l.tot, who: h.u || '—' });
+    for (const h of D.PH) for (const l of h.lines) if (l.p === pid) mv.push({ d: h.d, m: -1, k: 'buy', ty: 'شراء', inv: h.id, q: l.q, unit: fin(l.pr) && l.pr ? l.pr : (l.q ? l.net / l.q : l.net), val: l.tot, who: h.sup || '—', e: l.e });
+    for (const h of D.PRH) for (const l of h.lines) if (l.p === pid) mv.push({ d: h.d, m: -1, k: 'pret', ty: 'مرتجع شراء', inv: h.id, q: -l.q, unit: l.q ? l.net / l.q : l.net, val: -l.tot, who: h.sup || '—' });
+    const raw = S.raw || {};
+    for (const r of (raw.counts || [])) if (r[2] === pid) { const dq = (+r[5] || 0) - (+r[4] || 0); if (!dq) continue; mv.push({ d: r[1], m: -1, k: 'count', ty: 'جرد/تسوية', inv: r[0] || '', q: dq, unit: +r[6] || 0, val: dq * (+r[6] || 0), who: 'جرد مخزون', note: r[7] || '' }); }
+    for (const r of (raw.transfers || [])) if (r[0] === pid) { mv.push({ d: r[1], m: -1, k: 'trans', ty: 'تحويل مخازن', inv: '', q: +r[2] || 0, unit: +r[5] || 0, val: +r[6] || 0, who: ((r[9] || ('مخزن ' + r[4])) + ' → ' + (r[10] || ('مخزن ' + r[3]))), note: r[7] || '' }); }
+    for (const r of (raw.opening || [])) if (r[0] === pid) { mv.push({ d: r[1], m: -1, k: 'open', ty: 'رصيد أول مدة', inv: '', q: +r[2] || 0, unit: +r[3] || 0, val: +r[4] || 0, who: r[7] || '', e: r[5], note: r[6] || '' }); }
+    return mv;
+  }
+  const TY = { all: 'الكل', sale: 'بيع', sret: 'مرتجع بيع', buy: 'شراء', pret: 'مرتجع شراء' };
+  function filtered(mv) {
+    const q = IQ();
+    return mv.filter(m => {
+      if (q.type !== 'all') { if (q.type === 'sale') { if (!(m.k === 'sale' || m.k === 'sret')) return false; } else if (q.type === 'buy') { if (!(m.k === 'buy' || m.k === 'pret')) return false; } else if (m.k !== q.type) return false; }
+      if (q.mode !== 'all' && (m.k === 'sale' || m.k === 'sret')) { if (q.mode === 'real' && m.w) return false; if (q.mode === 'was' && !m.w) return false; }
+      if (q.from && m.d < q.from) return false; if (q.to && m.d > q.to) return false;
+      return true;
+    });
+  }
+
+  /* ---------- كارت الصنف ---------- */
+  const FL = { out: '🔴 نافد', low: '🟠 قارب النفاد', dead: '🟣 راكد', over: '🔵 فائض', fast: '⚡ سريع الحركة', abovemax: '⬆ أعلى من الحد' };
+  const hhmm = m => (m >= 0 ? `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}` : '');
+  function card2(p) {
+    const mv = moves(p.id), f = filtered(mv);
+    const sold = mv.filter(m => m.k === 'sale'), soldR = sold.filter(m => !m.w), soldW = sold.filter(m => m.w);
+    const tot = (a, key) => sum(a, x => x[key]);
+    const retail = p.st > 0 ? p.st * p.price : 0;
+    // سعر الهيئة والسوق
+    let sfdaP = null, mktP = null, mktSrc = '';
+    try { if (typeof sfdaMatch === 'function' && S.sfda && S.sfda.v === 2) { const m = sfdaMatch().get(p.id); if (m && +m.x[11] > 0) sfdaP = +m.x[11]; } } catch { /* */ }
+    try { if (typeof mkPrice === 'function') { const mk = mkPrice(p); if (mk && fin(mk[0])) { mktP = mk[0]; mktSrc = mk[2] || ''; } } } catch { /* */ }
+    const sup = (() => { const c = {}; let last = '', lastD = ''; for (const h of S.D.PH) for (const l of h.lines) if (l.p === p.id) { c[h.sup] = (c[h.sup] || 0) + 1; if (h.d > lastD) { lastD = h.d; last = h.sup; } } const top = Object.entries(c).sort((a, b) => b[1] - a[1])[0]; return { last, top: top ? top[0] : '' }; })();
+    const bats = S.D.B.filter(b => b.p.id === p.id && b.q > 0).sort((a, b) => (a.e || '9') < (b.e || '9') ? -1 : 1);
+    const margin = p.price > 0 && fin(p.margin0) ? p.margin0 : (p.price ? ((p.price / (1 + (p.taxp || 0) / 100)) - p.cost) / (p.price / (1 + (p.taxp || 0) / 100)) : NaN);
+    const row = (l, v) => `<div class="iq-d"><span>${l}</span><b>${v}</b></div>`;
+    const money = v => fin(v) ? fm(v, 2) + ' ر.س' : '—';
+
+    const kpis = `<div class="kpis">
+      ${kpi('الرصيد الحالي', fm(p.st) + ' وحدة', p.st <= 0 ? 'bad' : (p.flags.includes('low') ? 'warn' : 'hl'), p.cover === Infinity ? 'بلا حركة' : fin(p.cover) ? 'تغطية ' + fm(p.cover) + ' يوم' : '')}
+      ${kpi('قيمة المخزون (تكلفة)', money(p.st > 0 ? p.st * p.cost : 0), '', 'بيعاً ' + money(retail))}
+      ${kpi('سعر البيع', money(p.price), '', 'التكلفة ' + money(p.cost))}
+      ${kpi('الهامش', pc(margin), margin < 0 ? 'bad' : '', 'الضريبة ' + (p.taxp || 0) + '%')}
+      ${kpi('البيع اليومي', fm(p.vel || 0, 2) + ' وحدة', '', 'آخر ' + (S.set.velocityDays || 30) + ' يوم')}
+      ${kpi('أقرب صلاحية', p.nextExp || '—', p.nextExp && days(TODAY, p.nextExp) <= 90 ? 'warn' : '')}</div>`;
+
+    const details = card('تفاصيل الصنف', `<div class="iq-grid">
+      ${row('الباركود', `<span dir="ltr">${esc(p.code || '—')}</span>`)}
+      ${row('رقم الصنف', `<span dir="ltr">${p.id}</span>`)}
+      ${row('القسم', esc(p.gname || '—'))}
+      ${row('سعر البيع', money(p.price))}
+      ${row('التكلفة', money(p.cost))}
+      ${row('آخر تكلفة', money(p.lastCost))}
+      ${row('الهامش', pc(margin))}
+      ${row('الضريبة', (p.taxp || 0) + '%')}
+      ${row('الرصيد', fm(p.st) + ' وحدة')}
+      ${row('الحد الأدنى', p.min ? fm(p.min) : '—')}
+      ${row('الحد الأعلى', p.max ? fm(p.max) : '—')}
+      ${row('أيام التغطية', p.cover === Infinity ? 'بلا حركة' : fin(p.cover) ? fm(p.cover) + ' يوم' : '—')}
+      ${row('آخر عملية بيع', p.lastSale || '—')}
+      ${(() => { const o = mv.filter(m => m.k === 'open'); return o.length ? row('رصيد أول المدة', fm(sum(o, x => x.q)) + ' وحدة' + (o[0].d ? ` (${o[0].d})` : '')) : ''; })()}
+      ${row('أقرب صلاحية', p.nextExp || '—')}
+      ${sfdaP != null ? row('سعر الهيئة', money(sfdaP) + (p.price > sfdaP + .01 ? ' <span class="tag t-bad">سعرك أعلى</span>' : '')) : ''}
+      ${mktP != null && sfdaP == null ? row('سعر السوق', money(mktP) + (mktSrc ? ` <span class="mut small">(${esc(mktSrc)})</span>` : '')) : ''}
+      ${sup.top ? row('المورد الأكثر', esc(sup.top)) : ''}
+      ${sup.last && sup.last !== sup.top ? row('آخر مورد', esc(sup.last)) : ''}
+      ${p.flags && p.flags.length ? row('الحالة', p.flags.map(x => FL[x] || x).join(' ')) : ''}
+    </div>`);
+
+    const totals = card('إجماليات حركة الصنف (كل الفترة)', `<div class="iq-grid">
+      ${row('مبيعات حقيقية', fm(tot(soldR, 'q')) + ' وحدة — ' + money(tot(soldR, 'val')))}
+      ${row('مبيعات وصفتي', fm(tot(soldW, 'q')) + ' وحدة — ' + money(tot(soldW, 'val')))}
+      ${row('مرتجع مبيعات', fm(-tot(mv.filter(m => m.k === 'sret'), 'q')) + ' وحدة')}
+      ${row('مشتريات', fm(tot(mv.filter(m => m.k === 'buy'), 'q')) + ' وحدة — ' + money(tot(mv.filter(m => m.k === 'buy'), 'val')))}
+      ${row('مرتجع مشتريات', fm(-tot(mv.filter(m => m.k === 'pret'), 'q')) + ' وحدة')}
+      ${mv.some(m => m.k === 'open') ? row('رصيد أول المدة', fm(tot(mv.filter(m => m.k === 'open'), 'q')) + ' وحدة') : ''}
+      ${mv.some(m => m.k === 'count') ? row('صافي تسويات الجرد', fm(tot(mv.filter(m => m.k === 'count'), 'q')) + ' وحدة') : ''}
+      ${mv.some(m => m.k === 'trans') ? row('التحويلات بين المخازن', fm(mv.filter(m => m.k === 'trans').length) + ' حركة') : ''}
+      ${row('عدد الحركات', fm(mv.length))}
+    </div>`);
+
+    const bat = bats.length ? card('الدفعات وتواريخ الصلاحية', `<table class="dy-t"><thead><tr><th>الكمية</th><th>تاريخ الصلاحية</th><th>المتبقي (يوم)</th><th>المصدر</th></tr></thead><tbody>${bats.map(b => `<tr><td class="n">${fm(b.q)}</td><td>${b.e || '—'}</td><td class="n">${b.dl != null ? fm(b.dl) : '—'}</td><td>${esc(b.src || '')}</td></tr>`).join('')}</tbody></table>`) : '';
+
+    // جدول الحركات (يعيد استخدام جدول البرنامج: بحث/فرز/تصدير)
+    const q = IQ();
+    const has = k => mv.some(m => m.k === k);
+    const tfb = (k, n) => `<button data-iqt="${k}" class="${q.type === k ? 'on' : ''}">${n}</button>`;
+    const mfb = (k, n) => `<button data-iqm="${k}" class="${q.mode === k ? 'on' : ''}">${n}</button>`;
+    const bar = `<div class="iq-bar">
+      <div class="tgl-grp">${tfb('all', 'كل الحركات')}${tfb('sale', 'المبيعات')}${tfb('buy', 'المشتريات')}${tfb('sret', 'مرتجع بيع')}${tfb('pret', 'مرتجع شراء')}${has('count') ? tfb('count', 'جرد/تسوية') : ''}${has('trans') ? tfb('trans', 'تحويلات') : ''}${has('open') ? tfb('open', 'أول مدة') : ''}</div>
+      <div class="tgl-grp">${mfb('all', 'الكل')}${mfb('real', 'حقيقي')}${mfb('was', 'وصفتي')}</div>
+      <label class="iq-dt">من <input type="date" id="iqFrom" value="${q.from}"></label>
+      <label class="iq-dt">إلى <input type="date" id="iqTo" value="${q.to}"></label>
+      <button class="sm" id="iqDir">${q.dir < 0 ? '↓ الأحدث أولاً' : '↑ الأقدم أولاً'}</button>
+      <button class="sm" id="iqReset">مسح الفلاتر</button></div>`;
+    const spec = {
+      title: 'حركات الصنف — ' + p.name, sheet: 'حركات الصنف',
+      rows: f, sort: { k: 'التاريخ', dir: q.dir },
+      cols: [
+        { h: 'التاريخ', k: m => m.d + (m.m >= 0 ? ' ' + hhmm(m.m) : '') },
+        { h: 'النوع', k: 'ty', html: m => `<span class="tag ${m.k === 'sale' ? 't-ok' : m.k === 'buy' ? 't-info' : m.k === 'sret' ? 't-warn' : 't-bad'}">${m.ty}</span>` },
+        { h: 'المرجع', k: m => m.inv },
+        { h: 'الكمية', k: 'q', t: 'num' },
+        { h: 'سعر الوحدة', k: 'unit', t: 'money' },
+        { h: 'الإجمالي', k: 'val', t: 'money' },
+        { h: m => 'الموظف / المورد', k: 'who', wrap: 1 },
+        { h: 'ملاحظة', k: m => m.w ? 'وصفتي' : (m.note || (m.e ? 'صلاحية ' + m.e : '')) }
+      ]
+    };
+    const head = `<div class="iq-head"><div class="iq-hname"><b>${esc(p.name)}</b> <span class="mut" dir="ltr">${esc(p.code || '')}</span></div><div class="iq-acts"><button class="sm pri" id="iqPrev">👁 معاينة وطباعة</button><button class="sm" id="iqPdf">PDF</button><button class="sm gold" id="iqXls">Excel</button></div></div>`;
+    return `${head}${kpis}<div class="iq-cards">${details}${totals}${bat}</div>${card('كل حركات الصنف مرتّبة بالتاريخ', bar + table('tIq', spec))}`;
+  }
+
+  /* ---------- نتائج البحث بالاسم ---------- */
+  function results(list) {
+    if (!list.length) return `<div class="empty">لا توجد أصناف مطابقة لـ «${esc(IQ().q)}». جرّب كلمة أخرى أو امسح الباركود.</div>`;
+    return card(`نتائج البحث (${fm(list.length)}) — اضغط الصنف لعرض حركاته`, `<div class="iq-res">${list.map(p => `<button class="iq-rrow" data-iqp="${p.id}"><span class="iq-rn">${esc(p.name)}</span><span class="iq-rc" dir="ltr">${esc(p.code || '')}</span><span class="iq-rs">رصيد ${fm(p.st)}</span><span class="iq-rp">${fin(p.price) ? fm(p.price, 2) + ' ر.س' : ''}</span></button>`).join('')}</div>`);
+  }
+
+  /* ---------- طباعة/تصدير ملخص شامل ---------- */
+  const MONEY = v => fin(v) ? fm(v, 2) : '';
+  const hhmm2 = m => (m >= 0 ? `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}` : '');
+  function iqPairs(p) {
+    const mv = moves(p.id), t = (a, k) => sum(a, x => x[k]);
+    const sR = mv.filter(m => m.k === 'sale' && !m.w), sW = mv.filter(m => m.k === 'sale' && m.w);
+    const pr = [['الصنف', p.name], ['الباركود', p.code || ''], ['رقم الصنف', p.id], ['القسم', p.gname || ''], ['سعر البيع', MONEY(p.price)], ['التكلفة', MONEY(p.cost)], ['آخر تكلفة', MONEY(p.lastCost)], ['الضريبة %', (p.taxp || 0)], ['الرصيد الحالي', p.st], ['قيمة المخزون (تكلفة)', MONEY(p.st > 0 ? p.st * p.cost : 0)], ['الحد الأدنى', p.min || ''], ['الحد الأعلى', p.max || ''], ['البيع اليومي', f2(p.vel || 0)], ['أيام التغطية', p.cover === Infinity ? 'بلا حركة' : (fin(p.cover) ? fm(p.cover) : '')], ['آخر عملية بيع', p.lastSale || ''], ['أقرب صلاحية', p.nextExp || ''], ['مبيعات حقيقية (كمية)', t(sR, 'q')], ['مبيعات حقيقية (قيمة)', MONEY(t(sR, 'val'))], ['مبيعات وصفتي (كمية)', t(sW, 'q')], ['مشتريات (كمية)', t(mv.filter(m => m.k === 'buy'), 'q')]];
+    if (mv.some(m => m.k === 'open')) pr.push(['رصيد أول المدة', t(mv.filter(m => m.k === 'open'), 'q')]);
+    if (mv.some(m => m.k === 'count')) pr.push(['صافي تسويات الجرد', t(mv.filter(m => m.k === 'count'), 'q')]);
+    if (mv.some(m => m.k === 'trans')) pr.push(['عدد التحويلات', mv.filter(m => m.k === 'trans').length]);
+    return pr;
+  }
+  function iqSorted(p) { const q = IQ(), f = filtered(moves(p.id)); f.sort((a, b) => { const x = a.d + String(a.m >= 0 ? a.m : 0).padStart(5, '0'), y = b.d + String(b.m >= 0 ? b.m : 0).padStart(5, '0'); return x < y ? -q.dir : x > y ? q.dir : 0; }); return f; }
+  const fname = p => ('ملخص الصنف - ' + (p.name || '')).replace(/[\\/:*?"<>|]/g, '-');
+  function iqExcel(p) {
+    const det = { name: 'بيانات الصنف', title: 'بيانات الصنف — ' + p.name, columns: [{ h: 'البيان' }, { h: 'القيمة' }], rows: iqPairs(p).map(x => [x[0], x[1]]) };
+    const mv = iqSorted(p);
+    const mvs = { name: 'الحركات', title: 'حركات الصنف — ' + p.name, columns: [{ h: 'التاريخ' }, { h: 'الوقت' }, { h: 'النوع' }, { h: 'المرجع' }, { h: 'الكمية', t: 'num' }, { h: 'سعر الوحدة', t: 'money' }, { h: 'الإجمالي', t: 'money' }, { h: 'الطرف' }, { h: 'ملاحظة' }], rows: mv.map(m => [m.d, hhmm2(m.m), m.ty, m.inv || '', m.q, m.unit, m.val, m.who || '', m.w ? 'وصفتي' : (m.note || (m.e ? 'صلاحية ' + m.e : ''))]) };
+    exportSheets(fname(p) + '.xlsx', [det, mvs]);
+  }
+  const IQ_MG = { t: { s: 8, v: 8 }, n: { s: 12, v: 12 }, w: { s: 20, v: 18 } };
+  const iqPO = () => { const o = S.set.iqPO ||= {}; o.paper ||= 'A4'; o.land ??= false; o.mg ||= 'n'; o.mgC ||= { s: 12, v: 12 }; o.fs ||= 100; o.copies ||= 1; o.bw ??= false; o.moves ??= true; o.printer ??= ''; return o; };
+  const iqMg = o => o.mg === 'c' ? { s: Math.max(0, Math.min(40, +o.mgC.s || 0)), v: Math.max(0, Math.min(40, +o.mgC.v || 0)) } : (IQ_MG[o.mg] || IQ_MG.n);
+  function iqDoc(p, o = iqPO()) {
+    const mv = iqSorted(p), pairs = iqPairs(p);
+    const css = '<style>*{font-family:Cairo,Tahoma,Arial,sans-serif}body{direction:rtl;color:#1a2440;margin:0;padding:16px;font-size:12px}h1{font-size:17px;margin:0 0 2px}h2{font-size:13px;margin:14px 0 6px;color:#12477a;border-bottom:2px solid #2f6fd6;padding-bottom:3px}.hd{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #2f6fd6;padding-bottom:8px;margin-bottom:10px}.mut{color:#667}table{width:100%;border-collapse:collapse;font-size:11px}th,td{border:1px solid #cdd6e6;padding:4px 6px;text-align:right}th{background:#eef3fb}.g{display:grid;grid-template-columns:1fr 1fr;gap:2px 18px}.kv{display:flex;justify-content:space-between;border-bottom:1px dashed #d7deea;padding:3px 2px}.kv b{color:#12477a}.n{text-align:center}</style>';
+    const xtra = `<style>body{font-size:${(12 * (o.fs || 100) / 100).toFixed(1)}px}${o.bw ? '*{color:#000!important}h2{color:#000!important;border-color:#000!important}.hd{border-color:#000!important}th{background:#eee!important}.kv b{color:#000!important}' : ''}</style>`;
+    const kv = pairs.map(x => `<div class="kv"><span>${esc(x[0])}</span><b>${esc(String(x[1] ?? ''))}</b></div>`).join('');
+    const rows = mv.map(m => `<tr><td class="n">${m.d}${m.m >= 0 ? ' ' + hhmm2(m.m) : ''}</td><td>${esc(m.ty)}</td><td class="n">${esc(String(m.inv || ''))}</td><td class="n">${f2(m.q)}</td><td class="n">${MONEY(m.unit)}</td><td class="n">${MONEY(m.val)}</td><td>${esc(m.who || '')}</td><td>${esc(m.w ? 'وصفتي' : (m.note || (m.e ? 'صلاحية ' + m.e : '')))}</td></tr>`).join('');
+    const movesBlock = o.moves === false ? '' : `<h2>الحركات (${fm(mv.length)})</h2><table><thead><tr><th>التاريخ</th><th>النوع</th><th>المرجع</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th><th>الطرف</th><th>ملاحظة</th></tr></thead><tbody>${rows || '<tr><td colspan="8" class="n">لا حركات</td></tr>'}</tbody></table>`;
+    return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">${css}${xtra}</head><body><div class="hd"><div><h1>${esc(S.set.pharmacy || 'صيدلية السلطان')}</h1><div class="mut">ملخص صنف شامل — ${new Date().toLocaleString('en-CA', { hour12: false }).slice(0, 16).replace(',', '')}</div></div><div class="mut" dir="ltr">${esc(p.code || '')}</div></div><h1>${esc(p.name)}</h1><h2>تفاصيل الصنف</h2><div class="g">${kv}</div>${movesBlock}</body></html>`;
+  }
+  let _iqPrinters = null;
+  async function iqPdf(p, o = iqPO()) { if (!window.api.pdfPaper) return toast('أعد تشغيل البرنامج لتفعيل حفظ PDF'); const f = await window.api.pdfPaper(fname(p) + '.pdf', iqDoc(p, o), { paper: o.paper, landscape: !!o.land, margins: iqMg(o) }); if (f) { toast('حُفظ الملف'); window.api.showFile && window.api.showFile(f); } }
+  async function iqDoPrint(p, o) { if (!window.api.printHtml) return toast('أعد تشغيل البرنامج لتفعيل الطباعة'); const b = $('#pvGo'); if (b) { b.disabled = true; b.textContent = 'جارٍ…'; } const r = await window.api.printHtml(iqDoc(p, o), { paper: o.paper, printer: o.printer, copies: +o.copies || 1, landscape: !!o.land, color: !o.bw, margins: iqMg(o) }); if (b) { b.disabled = false; b.textContent = '🖨 طباعة'; } if (r === true) { toast('أُرسل للطابعة' + (o.copies > 1 ? ` (${o.copies} نسخ)` : '')); const bx = $('#mbox'); if (bx) bx.classList.remove('pv-box'); closeModal(); } else if (r) toast('تعذّرت الطباعة: ' + r, 5000); }
+  async function iqPrev(p) {
+    const o = iqPO();
+    if (!_iqPrinters && window.api.printers) _iqPrinters = await window.api.printers().catch(() => []);
+    const P = _iqPrinters || [], sw = (k, v) => `<button data-pv="${k}" data-v="${v}" class="${String(o[k]) === String(v) ? 'on' : ''}">`;
+    modal(`<div class="pv">
+      <div class="pv-side">
+        <div class="pv-h"><b>👁 معاينة ملخص الصنف</b><button class="ico-btn" id="pvX" title="إغلاق">✕</button></div>
+        <div class="pv-g"><label>الطابعة</label><select id="pvPr"><option value="">اختيار من نافذة ويندوز</option>${P.map(x => `<option value="${esc(x.name)}" ${o.printer === x.name ? 'selected' : ''}>${esc(x.displayName || x.name)}${x.isDefault ? ' (الافتراضية)' : ''}</option>`).join('')}</select>
+          <small class="mut">${P.length ? 'عند اختيار طابعة تُطبع مباشرة بدون نافذة ويندوز' : 'لم يتم العثور على طابعات — ستظهر نافذة ويندوز'}</small></div>
+        <div class="pv-g"><label>مقاس الورق</label><div class="tgl-grp">${sw('paper', 'A4')}A4</button>${sw('paper', 'A5')}A5</button></div></div>
+        <div class="pv-g"><label>الاتجاه</label><div class="tgl-grp">${sw('land', false)}طولي</button>${sw('land', true)}عرضي</button></div></div>
+        <div class="pv-g"><label>الهوامش</label><div class="tgl-grp pv-4">${[['t', 'ضيقة'], ['n', 'عادية'], ['w', 'واسعة'], ['c', 'مخصصة']].map(([k, n]) => `${sw('mg', k)}${n}</button>`).join('')}</div>
+          <div class="pv-mgc" ${o.mg === 'c' ? '' : 'hidden'}><label>يمين ويسار <input type="number" id="pvMgS" min="0" max="40" value="${o.mgC.s}"> مم</label><label>أعلى وأسفل <input type="number" id="pvMgV" min="0" max="40" value="${o.mgC.v}"> مم</label></div>
+          <small class="mut" id="pvMgT"></small></div>
+        <div class="pv-g"><label>حجم الخط <b id="pvFsL">${o.fs}%</b></label><input type="range" id="pvFs" min="70" max="140" step="5" value="${o.fs}"></div>
+        <div class="pv-g pv-row"><label>عدد النسخ</label><div class="pv-num"><button id="pvC-">−</button><input id="pvC" type="number" min="1" max="20" value="${o.copies}"><button id="pvC+">+</button></div></div>
+        <div class="pv-g"><label>الألوان</label><div class="tgl-grp">${sw('bw', false)}ملوّن</button>${sw('bw', true)}أبيض وأسود</button></div></div>
+        <div class="pv-g"><label>المحتوى</label><label class="pv-chk"><input type="checkbox" id="pvMoves" ${o.moves !== false ? 'checked' : ''}><span>إظهار جدول الحركات</span></label></div>
+        <div class="pv-act"><button class="pri" id="pvGo">🖨 طباعة</button><button id="pvPdf">PDF</button><button id="pvXls">Excel</button><button id="pvCancel">إلغاء</button></div>
+      </div>
+      <div class="pv-stage"><div class="pv-info" id="pvInfo"></div><div class="pv-paper" id="pvPaper"><iframe id="pvFrame" title="معاينة"></iframe></div></div>
+    </div>`);
+    const box = $('#mbox'); box.classList.add('pv-box');
+    const draw = () => {
+      const f = $('#pvFrame'), M = iqMg(o), k = o.paper === 'A5' ? .707 : 1, pw = (o.land ? 297 : 210) * k, ph = (o.land ? 210 : 297) * k;
+      const wpx = Math.round(pw * 3.78), ipx = Math.round((pw - 2 * M.s) * 3.78), pad = Math.round(M.s * 3.78), padV = Math.round(M.v * 3.78);
+      const mt = $('#pvMgT'); if (mt) mt.textContent = `يمين ويسار ${M.s} مم — أعلى وأسفل ${M.v} مم`;
+      f.style.width = ipx + 'px'; const pp = $('#pvPaper'), stage = $('.pv-stage'), sc = Math.min(1, (stage.clientWidth - 60) / wpx);
+      pp.style.cssText = `transform:scale(${sc});width:${wpx}px;padding:${padV}px ${pad}px;box-sizing:border-box`;
+      f.onload = () => { try { const h = f.contentDocument.documentElement.scrollHeight; f.style.height = h + 'px'; const tot = h + 2 * padV; pp.style.height = tot + 'px'; pp.style.marginBottom = (tot * sc - tot) + 'px'; const pages = Math.max(1, Math.ceil(h / ((ph - 2 * M.v) * 3.78))); const inf = $('#pvInfo'); if (inf) inf.innerHTML = `${o.paper} ${o.land ? 'عرضي' : 'طولي'} — تقريباً <b>${pages}</b> ${pages > 1 ? 'صفحات' : 'صفحة'}`; } catch { /* */ } };
+      f.style.height = '40px'; pp.style.height = '';
+      f.srcdoc = iqDoc(p, o);
+    };
+    const save = () => { S.set.iqPO = o; window.api.setSettings && window.api.setSettings(S.set); };
+    const close = () => { closeModal(); box.classList.remove('pv-box'); box.onclick = box.onchange = box.oninput = null; };
+    box.onclick = e => {
+      const b = e.target.closest('[data-pv]');
+      if (b) { const k = b.dataset.pv; o[k] = k === 'paper' || k === 'mg' ? b.dataset.v : b.dataset.v === 'true'; box.querySelector('.pv-mgc').hidden = o.mg !== 'c'; b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); save(); draw(); return; }
+      const id = e.target.id;
+      if (id === 'pvX' || id === 'pvCancel') return close();
+      if (id === 'pvC-' || id === 'pvC+') { o.copies = Math.max(1, Math.min(20, (+o.copies || 1) + (id === 'pvC+' ? 1 : -1))); $('#pvC').value = o.copies; save(); return; }
+      if (id === 'pvGo') return iqDoPrint(p, o);
+      if (id === 'pvPdf') return iqPdf(p, o);
+      if (id === 'pvXls') return iqExcel(p);
+    };
+    box.onchange = e => {
+      const t = e.target;
+      if (t.id === 'pvPr') { o.printer = t.value; save(); }
+      else if (t.id === 'pvC') { o.copies = Math.max(1, Math.min(20, +t.value || 1)); t.value = o.copies; save(); }
+      else if (t.id === 'pvMoves') { o.moves = t.checked; save(); draw(); }
+      else if (t.id === 'pvMgS' || t.id === 'pvMgV') { o.mgC[t.id === 'pvMgS' ? 's' : 'v'] = Math.max(0, Math.min(40, +t.value || 0)); save(); draw(); }
+    };
+    box.oninput = e => { if (e.target.id === 'pvFs') { o.fs = +e.target.value; $('#pvFsL').textContent = o.fs + '%'; clearTimeout(box._t); box._t = setTimeout(() => { save(); draw(); }, 120); } };
+    draw();
+  }
+
+  function iqRender() {
+    const el = $('#iqBody'); if (!el) return; const q = IQ();
+    if (q.sel && S.D.P[q.sel]) { el.innerHTML = card2(S.D.P[q.sel]); drawTable('tIq'); }
+    else if (q.q && q.q.trim().length >= 2) { el.innerHTML = results(searchName(q.q)); }
+    else { el.innerHTML = `<div class="iq-empty"><div class="iq-bigic">🔎</div><h3>استعلم عن أي صنف</h3><p>ضع المؤشر في الحقل بالأعلى وامسح باركود أو QR الصنف بالقارئ،<br>أو اكتب اسم الصنف أو جزءاً منه (يمكن أكثر من كلمة) ثم اختر من النتائج.</p><p class="mut">${S.D ? fm(Object.keys(S.D.P).length) + ' صنف في قاعدة البيانات' : ''}</p></div>`; }
+  }
+
+  PAGES.inquiry = {
+    html() {
+      if (!S.D) return '<div class="empty">لا توجد بيانات بعد — اضغط «تحديث البيانات».</div>';
+      const q = IQ();
+      return `<div class="iq-top">
+        <div class="iq-scan"><span class="iq-ic">🔎</span><input id="iqIn" type="text" placeholder="امسح باركود أو QR، أو اكتب اسم الصنف أو جزءاً منه…" autocomplete="off" value="${esc(q.sel ? '' : (q.q || ''))}"><button id="iqClr" class="sm" title="مسح">✕</button></div>
+        <div class="iq-hint">💡 امسح الباركود/QR بالقارئ مباشرةً، أو ابحث بالاسم. يدعم أكثر من كلمة.</div>
+      </div><div id="iqBody"></div>`;
+    },
+    after() {
+      const inp = $('#iqIn'), body = $('#iqBody'); if (!inp || !body) return;
+      inp.focus();
+      let t = null;
+      inp.oninput = () => { const q = IQ(); clearTimeout(t); t = setTimeout(() => { q.q = inp.value; q.sel = null; iqRender(); }, 180); };
+      inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(t); doScan(inp.value); } };
+      $('#iqClr').onclick = () => { const q = IQ(); inp.value = ''; q.q = ''; q.sel = null; iqRender(); inp.focus(); };
+      body.onclick = e => {
+        const pr = e.target.closest('[data-iqp]'); if (pr) { const q = IQ(); q.sel = +pr.dataset.iqp; q.q = ''; inp.value = ''; iqRender(); return; }
+        const tb = e.target.closest('[data-iqt]'); if (tb) { IQ().type = tb.dataset.iqt; iqRender(); return; }
+        const mb = e.target.closest('[data-iqm]'); if (mb) { IQ().mode = mb.dataset.iqm; iqRender(); return; }
+        if (e.target.id === 'iqDir') { const q = IQ(); q.dir = -q.dir; iqRender(); return; }
+        if (e.target.id === 'iqReset') { const q = IQ(); q.type = 'all'; q.mode = 'all'; q.from = ''; q.to = ''; q.dir = -1; iqRender(); return; }
+        const q = IQ(); if (q.sel && S.D.P[q.sel]) { const pp = S.D.P[q.sel]; if (e.target.id === 'iqPrev') { iqPrev(pp); return; } if (e.target.id === 'iqPdf') { iqPdf(pp); return; } if (e.target.id === 'iqXls') { iqExcel(pp); return; } }
+      };
+      body.onchange = e => { const q = IQ(); if (e.target.id === 'iqFrom') { q.from = e.target.value; iqRender(); } else if (e.target.id === 'iqTo') { q.to = e.target.value; iqRender(); } };
+      iqRender();
+    }
+  };
+})();
