@@ -16,11 +16,24 @@
     return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 150000, hash: 'SHA-256' }, km, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
   }
   async function gunzip(bytes) { if (typeof DecompressionStream === 'undefined') return bytes; const ds = new DecompressionStream('gzip'); const ab = await new Response(new Blob([bytes]).stream().pipeThrough(ds)).arrayBuffer(); return new Uint8Array(ab); }
-  async function decrypt(pin, enc) {
+  // توحيد الأرقام: يقبل الرمز سواء كُتب بأرقام إنجليزية (1234) أو عربية (١٢٣٤) أو فارسية (۱۲۳۴)
+  const toAscii = s => s.replace(/[\u0660-\u0669]/g, d => d.charCodeAt(0) - 0x0660).replace(/[\u06F0-\u06F9]/g, d => d.charCodeAt(0) - 0x06F0);
+  const toArabic = s => s.replace(/[0-9]/g, d => String.fromCharCode(0x0660 + +d));
+  function pinVariants(pin) {
+    const t = (pin || '').trim();
+    const set = new Set([t, toAscii(t), toArabic(t), toAscii(t).replace(/\s+/g, '')]);
+    return [...set].filter(Boolean);
+  }
+  async function decOne(pin, enc) {
     const key = await deriveKey(pin, b64d(enc.salt));
     const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64d(enc.iv) }, key, b64d(enc.ct));
     let bytes = new Uint8Array(pt); if (enc.gz) bytes = await gunzip(bytes);
     return JSON.parse(new TextDecoder().decode(bytes));
+  }
+  async function decrypt(pin, enc) {
+    let lastErr;
+    for (const cand of pinVariants(pin)) { try { return await decOne(cand, enc); } catch (e) { lastErr = e; } }
+    throw lastErr || new Error('decrypt');
   }
 
   /* ---------- شاشة رمز الدخول ---------- */
