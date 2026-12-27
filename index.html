@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#1A2D5A">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="السلطان">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>صيدلية السلطان — الجوال</title>
+<style>
+:root{--navy:#1A2D5A;--navy2:#24396d;--sky:#2EB6E8;--gold:#C9A227;--bg:#eef2f8;--card:#fff;--ink:#13203d;--mut:#5b6b86;--line:#e1e8f2;--soft:#e8f6fd;--ok:#12805a;--warn:#a86b00;--bad:#c0392b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:"Segoe UI",Tahoma,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+body{padding-bottom:calc(68px + env(safe-area-inset-bottom))}
+a{color:inherit}
+.hdr{position:sticky;top:0;z-index:20;background:linear-gradient(135deg,var(--navy),var(--navy2));color:#fff;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;box-shadow:0 2px 12px rgba(26,45,90,.25)}
+.hdr-row{display:flex;align-items:center;gap:10px}
+.logo{width:38px;height:38px;border-radius:10px;background:var(--gold);color:#1a1405;display:grid;place-items:center;font-weight:900;font-size:20px;flex:none}
+.hdr h1{font-size:16px;margin:0;font-weight:800}
+.hdr .sub{font-size:11px;opacity:.85;margin-top:1px}
+.hdr .rfs{margin-inline-start:auto;background:rgba(255,255,255,.15);border:0;color:#fff;border-radius:9px;padding:8px 10px;font-size:13px;font-weight:700}
+.hdr .rfs:active{background:rgba(255,255,255,.3)}
+.per{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:12px;opacity:.95;flex-wrap:wrap}
+.per .chip{background:rgba(255,255,255,.15);border-radius:20px;padding:3px 10px}
+.wrap{padding:12px 12px 4px;max-width:720px;margin:0 auto}
+.page{display:none;animation:fade .2s}
+.page.on{display:block}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1}}
+h2.sec{font-size:14px;margin:16px 2px 8px;color:var(--navy);font-weight:800;display:flex;align-items:center;gap:6px}
+.kgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.kpi{background:var(--card);border-radius:14px;padding:12px;box-shadow:0 1px 4px rgba(20,40,80,.06);border:1px solid var(--line)}
+.kpi .l{font-size:11.5px;color:var(--mut);font-weight:600;line-height:1.35}
+.kpi .v{font-size:20px;font-weight:800;margin-top:3px;color:var(--ink);letter-spacing:-.3px}
+.kpi .s{font-size:11px;color:var(--mut);margin-top:2px}
+.kpi.hl{background:linear-gradient(135deg,var(--navy),var(--navy2));border:0}
+.kpi.hl .l,.kpi.hl .s{color:rgba(255,255,255,.8)}
+.kpi.hl .v{color:#fff}
+.kpi.gold{background:linear-gradient(135deg,#d9b43a,var(--gold));border:0}
+.kpi.gold .l,.kpi.gold .s{color:#3a2d05}.kpi.gold .v{color:#2a2003}
+.kpi.good .v{color:var(--ok)}.kpi.bad .v{color:var(--bad)}.kpi.warn .v{color:var(--warn)}
+.card{background:var(--card);border-radius:14px;padding:12px;box-shadow:0 1px 4px rgba(20,40,80,.06);border:1px solid var(--line);margin-bottom:10px}
+.card h3{font-size:13.5px;margin:0 0 10px;color:var(--navy);font-weight:800}
+.chart{width:100%;height:150px;display:block}
+.row{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.row .n{flex:1;min-width:0}
+.row .n b{font-size:13px;font-weight:700;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .n i{font-size:11px;color:var(--mut);font-style:normal}
+.row .amt{font-weight:800;font-size:13px;white-space:nowrap}
+.row .amt.g{color:var(--ok)}
+.dot{width:9px;height:9px;border-radius:50%;flex:none}
+.tag{font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:20px;white-space:nowrap}
+.t-bad{background:#fde2de;color:#8c1d12}.t-warn{background:#fdf0d8;color:#8a5a00}.t-info{background:#e2f4fc;color:#0b5a7a}.t-ok{background:#def2e6;color:#0c6b3c}
+.al{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
+.al:last-child{border-bottom:0}
+.al .ic{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;flex:none;font-size:15px}
+.al .tx b{font-size:12.5px;display:block}
+.al .tx .d{font-size:11px;color:var(--mut);margin-top:1px}
+.al .tx .a{font-size:11px;color:var(--sky);font-weight:700;margin-top:2px}
+.empty{text-align:center;color:var(--mut);padding:26px 10px;font-size:13px}
+.mut{color:var(--mut)}.small{font-size:11px}
+.barlist{display:flex;flex-direction:column;gap:9px}
+.bar{display:flex;align-items:center;gap:8px}
+.bar .lb{font-size:11px;width:58px;flex:none;color:var(--mut)}
+.bar .tr{flex:1;background:#eef2f8;border-radius:6px;height:20px;overflow:hidden;position:relative}
+.bar .fl{height:100%;border-radius:6px;background:linear-gradient(90deg,var(--sky),var(--navy))}
+.bar .vv{font-size:11px;font-weight:700;width:64px;text-align:left;flex:none}
+.nav{position:fixed;bottom:0;left:0;right:0;z-index:30;background:#fff;border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom);box-shadow:0 -2px 12px rgba(20,40,80,.07)}
+.nav button{flex:1;background:none;border:0;padding:8px 2px 7px;display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--mut);font-size:10.5px;font-weight:700}
+.nav button .i{font-size:19px;line-height:1}
+.nav button.on{color:var(--navy)}
+.nav button.on .i{transform:translateY(-1px)}
+.load{position:fixed;inset:0;background:var(--bg);display:grid;place-items:center;z-index:50}
+.spin{width:40px;height:40px;border:4px solid var(--line);border-top-color:var(--navy);border-radius:50%;animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.banner{background:#fdf0ee;border:1px solid #f3c9bf;color:#8c1d12;border-radius:12px;padding:10px 12px;font-size:12.5px;margin-bottom:10px}
+.updated{text-align:center;font-size:11px;color:var(--mut);padding:6px 0 2px}
+</style>
+</head>
+<body>
+<div class="load" id="load"><div style="text-align:center"><div class="spin"></div><div style="margin-top:14px;color:var(--mut);font-size:13px">جارِ تحميل بيانات الصيدلية…</div></div></div>
+
+<div class="hdr">
+  <div class="hdr-row">
+    <div class="logo">س</div>
+    <div>
+      <h1 id="phName">صيدلية السلطان</h1>
+      <div class="sub">لوحة الجوال — عناية وجمال</div>
+    </div>
+    <button class="rfs" id="btnRf">↻ تحديث</button>
+  </div>
+  <div class="per"><span class="chip" id="perLbl">—</span><span id="perRange" class="small"></span></div>
+</div>
+
+<div class="wrap">
+  <div id="offline" class="banner" style="display:none">تعذّر جلب أحدث البيانات — تُعرض آخر نسخة محفوظة.</div>
+
+  <!-- الرئيسية -->
+  <section class="page on" id="p-home">
+    <div class="kgrid" id="homeKpis"></div>
+    <div class="card" style="margin-top:10px"><h3>المبيعات اليومية</h3><svg class="chart" id="chHome" preserveAspectRatio="none"></svg></div>
+  </section>
+
+  <!-- المبيعات -->
+  <section class="page" id="p-sales">
+    <div class="kgrid" id="salesKpis"></div>
+    <h2 class="sec">🏆 الأكثر مبيعاً</h2>
+    <div class="card" id="topItems"></div>
+  </section>
+
+  <!-- النواقص والتنبيهات -->
+  <section class="page" id="p-alerts">
+    <div class="kgrid" id="alKpis"></div>
+    <h2 class="sec">🚨 التنبيهات العاجلة</h2>
+    <div class="card" id="alertsList"></div>
+    <h2 class="sec">📦 النواقص المقترح طلبها</h2>
+    <div class="card" id="shortList"></div>
+  </section>
+
+  <!-- المستحقات -->
+  <section class="page" id="p-wasar">
+    <div class="kgrid" id="waKpis"></div>
+    <h2 class="sec">📅 المستحقات شهرياً</h2>
+    <div class="card" id="waMonths"></div>
+  </section>
+
+  <!-- سعر نوبكو -->
+  <section class="page" id="p-nupco">
+    <div class="kgrid" id="nupKpis"></div>
+    <div class="card" style="margin-top:10px"><h3>مقارنة الأسعار</h3><div class="barlist" id="nupBars"></div></div>
+  </section>
+
+  <div class="updated" id="updated"></div>
+</div>
+
+<nav class="nav" id="nav">
+  <button data-p="home" class="on"><span class="i">🏠</span>الرئيسية</button>
+  <button data-p="sales"><span class="i">📈</span>المبيعات</button>
+  <button data-p="alerts"><span class="i">🚨</span>النواقص</button>
+  <button data-p="wasar"><span class="i">💳</span>المستحقات</button>
+  <button data-p="nupco"><span class="i">💠</span>نوبكو</button>
+</nav>
+
+<script src="app.js"></script>
+<script>if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{});}</script>
+</body>
+</html>
