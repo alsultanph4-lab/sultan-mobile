@@ -91,10 +91,7 @@ function deenMount() {
   deenReady().then(() => {
     const hin = document.querySelector('.home .hero-in'); if (!hin || hin.querySelector('.dk-wrap')) return;
     hin.insertAdjacentHTML('beforeend', dhikrHtml());
-    return qReady().then(() => {
-      const hero = document.querySelector('.home .hero'); if (!hero || document.getElementById('qCard')) return;
-      hero.insertAdjacentHTML('beforebegin', quranHtml('qs-enter')); setTimeout(qPlan, 900);
-    });
+    // ورد القرآن لم يعد يُعرض كشريط في الصفحة؛ يُفتح من أيقونة ۞ في شريط الأدوات داخل نافذة منبثقة
   }).catch(e => window.api.log && window.api.log('deen ' + e.message));
 }
 const _homeAfterD = PAGES.home.after;
@@ -129,5 +126,60 @@ document.addEventListener('click', e => {
   if (e.target.closest('#qTj')) { const { q } = deenState(); q.tj = !q.tj; deenSave(); const c = document.getElementById('qCard'); if (c) { c.outerHTML = quranHtml(); qPlan(); } return; }
   const qa = e.target.closest('[data-qa]'); if (qa) return qShow(+qa.dataset.qa);
 }, true);
-document.addEventListener('keydown', e => { if (S.page !== 'home' || !QD || !DEEN || !document.getElementById('qCard') || e.target.closest('input,textarea,select')) return; if (e.key === 'ArrowLeft' || e.key === 'PageDown') qGo(5); else if (e.key === 'ArrowRight' || e.key === 'PageUp') qGo(-5); });
+document.addEventListener('keydown', e => { if (!QD || !DEEN || !document.getElementById('qCard') || e.target.closest('input,textarea,select')) return; const inModal = document.getElementById('qModal') && document.getElementById('qModal').classList.contains('on'); if (S.page !== 'home' && !inModal) return; if (e.key === 'ArrowLeft' || e.key === 'PageDown') qGo(5); else if (e.key === 'ArrowRight' || e.key === 'PageUp') qGo(-5); else if (e.key === 'Escape' && inModal) qClose(); });
+
+/* ============ ورد اليوم في نافذة منبثقة + أيقونة في شريط الأدوات ============ */
+(function () {
+  // تنسيق النافذة (يُحقن مرة واحدة ليعمل في التطبيق المكتبي والجوال معاً)
+  if (!document.getElementById('qModalCss')) {
+    const st = document.createElement('style'); st.id = 'qModalCss';
+    st.textContent = `
+    .q-open-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:18px;line-height:1;cursor:pointer}
+    #qModal{position:fixed;inset:0;z-index:9200;display:none}
+    #qModal.on{display:block}
+    #qModal .qm-back{position:absolute;inset:0;background:rgba(10,20,45,.55);backdrop-filter:blur(2px)}
+    #qModal .qm-box{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(700px,94vw);max-height:90vh;overflow:auto;-webkit-overflow-scrolling:touch;background:#fffdf7;border-radius:20px;box-shadow:0 24px 70px rgba(0,0,0,.4);padding:20px 18px}
+    #qModal .qm-x{position:absolute;inset-inline-start:14px;top:14px;width:36px;height:36px;border:0;border-radius:10px;background:#eef2f9;color:#1A2D5A;font-size:16px;font-weight:800;cursor:pointer}
+    #qModal .qstrip{display:flex;flex-direction:column;gap:14px;background:transparent;border:0;box-shadow:none;padding:0;max-width:100%}
+    #qModal .qs-side{display:flex;align-items:center;gap:10px;order:0}
+    #qModal .qs-side .q-ico{font-size:30px;color:#C9A227}
+    #qModal .qs-lbl b{font-size:18px;color:#1A2D5A}
+    #qModal .qs-view{order:1;overflow:visible;max-width:100%}
+    #qModal .qs-ay{display:block;text-align:center;line-height:2.5}
+    #qModal .qs-one{display:block;margin:12px 0}
+    #qModal .qs-bas{display:block;margin:6px 0 10px;color:#1A2D5A;font-weight:700}
+    #qModal .qs-sura{display:block;font-weight:800;color:#1A2D5A;margin:14px 0 6px;font-size:1.1em}
+    #qModal #qPrev{order:3}#qModal #qNext{order:2}
+    #qModal .qs-nav{width:100%;min-height:46px;border-radius:12px;background:#1A2D5A;color:#fff;border:0;font-size:16px;font-weight:800;cursor:pointer}
+    #qModal .qs-nav#qNext::after{content:" الآيات التالية"}#qModal .qs-nav#qPrev::after{content:" الآيات السابقة"}
+    #qModal .qs-tools{order:4;display:flex;justify-content:center}
+    #qModal .qs-btns{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center}
+    #qModal .qs-btns button{min-width:42px;min-height:40px;border-radius:10px;border:1px solid #e1e8f2;background:#fff;cursor:pointer}
+    #qModal .qs-leg{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;font-size:11px;margin-top:6px}
+    #qModal .qs-prog{order:5;height:7px;background:#eceff5;border-radius:6px;overflow:hidden}
+    #qModal .qs-prog i{display:block;height:100%;background:linear-gradient(90deg,#2EB6E8,#C9A227)}
+    body.mb #qOpenBtn{display:none !important}`;
+    document.head.appendChild(st);
+  }
+  window.qOpen = function qOpen() {
+    Promise.all([typeof qReady === 'function' ? qReady() : 0, typeof deenReady === 'function' ? deenReady() : 0]).then(() => {
+      let ov = document.getElementById('qModal');
+      if (!ov) { ov = document.createElement('div'); ov.id = 'qModal'; document.body.appendChild(ov); }
+      ov.innerHTML = `<div class="qm-back"></div><div class="qm-box"><button class="qm-x" id="qModalX" title="إغلاق">✕</button>${quranHtml('qs-enter')}</div>`;
+      ov.classList.add('on');
+      ov.querySelector('.qm-back').onclick = window.qClose;
+      const x = document.getElementById('qModalX'); if (x) x.onclick = window.qClose;
+      try { qPlan(); } catch (e) { }
+    }).catch(e => window.api && window.api.log && window.api.log('qOpen ' + e.message));
+  };
+  window.qClose = function qClose() { const ov = document.getElementById('qModal'); if (ov) ov.classList.remove('on'); };
+  function mountQBtn() {
+    const ctl = document.querySelector('#bar .bar-ctl'); if (!ctl || document.getElementById('qOpenBtn')) return;
+    const b = document.createElement('button'); b.id = 'qOpenBtn'; b.type = 'button'; b.className = 'q-open-btn'; b.title = 'ورد اليوم'; b.innerHTML = '۞';
+    b.onclick = window.qOpen; ctl.appendChild(b);
+  }
+  let n = 0; const iv = setInterval(() => { mountQBtn(); if (document.getElementById('qOpenBtn') || ++n > 30) clearInterval(iv); }, 400);
+  if (document.readyState !== 'loading') mountQBtn(); else document.addEventListener('DOMContentLoaded', mountQBtn);
+})();
+
 if (S.page === 'home' && S.D) render();

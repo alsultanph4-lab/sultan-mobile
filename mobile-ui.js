@@ -44,8 +44,12 @@
     tools.id = 'mbTools'; tools.className = 'mb-ic'; tools.type = 'button';
     tools.innerHTML = '⚙'; tools.setAttribute('aria-label', 'الأدوات والفلاتر');
     tools.onclick = () => { const open = document.body.classList.toggle('ctl-open'); tools.classList.toggle('on', open); const a = $('#app'); a && a.classList.remove('nav-open'); };
-    if (ctl) { bar.insertBefore(search, ctl); bar.insertBefore(tools, ctl); }
-    else { bar.appendChild(search); bar.appendChild(tools); }
+    const wird = document.createElement('button');
+    wird.id = 'mbWird'; wird.className = 'mb-ic'; wird.type = 'button';
+    wird.innerHTML = '۞'; wird.setAttribute('aria-label', 'ورد اليوم');
+    wird.onclick = () => { closeAll(); try { window.qOpen(); } catch (e) { } };
+    if (ctl) { bar.insertBefore(wird, ctl); bar.insertBefore(search, ctl); bar.insertBefore(tools, ctl); }
+    else { bar.appendChild(wird); bar.appendChild(search); bar.appendChild(tools); }
   }
 
   /* ---- شريط التنقّل السفلي ---- */
