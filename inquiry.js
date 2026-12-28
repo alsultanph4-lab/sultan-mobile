@@ -320,16 +320,112 @@
     else { el.innerHTML = `<div class="iq-empty"><div class="iq-bigic">🔎</div><h3>استعلم عن أي صنف</h3><p>ضع المؤشر في الحقل بالأعلى وامسح باركود أو QR الصنف بالقارئ،<br>أو اكتب اسم الصنف أو جزءاً منه (يمكن أكثر من كلمة) ثم اختر من النتائج.</p><p class="mut">${S.D ? fm(Object.keys(S.D.P).length) + ' صنف في قاعدة البيانات' : ''}</p></div>`; }
   }
 
+  // ============ تبويب الجرد (3 صفحات: غير مجرودة / إدخال بالمسح / مجرودة) ============
+  if (!document.getElementById('jardCss')) {
+    const st = document.createElement('style'); st.id = 'jardCss';
+    st.textContent = `.iq-modetabs{margin-bottom:14px}
+    .jard-scan-lbl{display:block;font-weight:700;color:#1A2D5A;margin-bottom:6px}
+    .jard-scan{width:100%;min-height:52px;font-size:18px;border:2px solid #2EB6E8;border-radius:12px;padding:0 14px;font-family:inherit;outline:none}
+    .jard-scan:focus{border-color:#1A2D5A;box-shadow:0 0 0 3px #2eb6e833}
+    .jard-entry-box{border-right:4px solid #C9A227}
+    .jard-qrow{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between}
+    .jard-qin{display:flex;flex-direction:column;gap:4px}
+    .jard-qin label{font-weight:700;color:#1A2D5A;font-size:13px}
+    .jard-qin input{min-height:48px;font-size:22px;text-align:center;border:2px solid #C9A227;border-radius:12px;font-family:inherit;outline:none;width:200px;max-width:60vw}
+    .jard-msg{margin-top:10px;padding:10px 12px;border-radius:10px;background:#fff6e5;color:#8a5a00;font-weight:700;border:1px solid #f0d58a}
+    .jard-picks{display:flex;flex-direction:column;gap:6px}.jard-picks button{text-align:right;min-height:40px}
+    .jard-done .ok{color:#0b7a4b;font-weight:700}.jard-done .bad{color:#c0392b;font-weight:700}
+    .mini{min-height:28px;padding:0 8px;border:1px solid #e1e8f2;background:#fff;border-radius:8px;cursor:pointer;font-family:inherit;font-size:12px}`;
+    document.head.appendChild(st);
+  }
+  const jardTodoRows = () => { const c = S.jard || {}, neg = S.sub.jardNeg; return Object.values(S.D.P).filter(p => !c[p.id] && (neg ? Math.abs(p.st || 0) > 0.0001 : (p.st || 0) > 0.0001)); };
+  function jardTodo() {
+    const todo = jardTodoRows();
+    const kpis = `<div class="kpis">${kpi('أصناف لم تُجرد', fm(todo.length), 'hl')}${kpi('إجمالي الكميات بالنظام', fm(sum(todo, p => p.st || 0)))}</div>`;
+    const negTog = `<div class="hub-tabs" style="margin-bottom:10px"><button data-sub="jardNeg" data-v="" class="${!S.sub.jardNeg ? 'on' : ''}">الأرصدة الموجبة فقط</button><button data-sub="jardNeg" data-v="1" class="${S.sub.jardNeg ? 'on' : ''}">تشمل الأرصدة السالبة</button></div>`;
+    return kpis + negTog + card('الأصناف التي لها رصيد ولم تُجرد بعد — تُحذف تلقائياً فور جردها، وتتحدّث أرصدتها مع كل تحديث للبيانات',
+      table('tJardTodo', { title: 'الأصناف غير المجرودة', sheet: 'غير المجرودة', rows: todo, sort: { k: 'الصنف', dir: 1 }, cols: [{ h: 'الباركود', k: 'code' }, { h: 'الصنف', k: 'name', wrap: 1 }, { h: 'التصنيف', k: 'gname' }, { h: 'رصيد النظام', k: 'st', t: 'num', sum: 1 }, { h: 'سعر البيع', k: 'price', t: 'money' }] }));
+  }
+  function jardDone() {
+    const j = S.jard || {};
+    const rows = Object.keys(j).map(id => { const d = j[id], p = S.D.P[id] || {}; const diff = r2((d.q || 0) - (d.sys || 0)); return { id: +id, code: d.code, name: d.name, sys: d.sys || 0, q: d.q || 0, t: d.t, diff, val: r2(diff * (p.cost || p.price || 0)) }; }).sort((a, b) => a.t < b.t ? 1 : -1);
+    const surp = sum(rows.filter(r => r.diff > 0), r => r.diff), shortg = sum(rows.filter(r => r.diff < 0), r => -r.diff);
+    const kpis = `<div class="kpis">${kpi('أصناف مجرودة', fm(rows.length), 'hl')}${kpi('زيادة (فائض)', fm(surp))}${kpi('عجز (نقص)', fm(shortg))}${kpi('صافي الفرق', fm(r2(surp - shortg)))}</div>`;
+    return `<div class="jard-done">${kpis}${card('الأصناف التي تم جردها — رصيد النظام مقابل الموجود على الرف والفرق',
+      table('tJardDone', { title: 'الأصناف المجرودة', sheet: 'المجرودة', rows, sort: null, cols: [{ h: 'وقت الجرد', k: r => fmtLogDate(r.t) }, { h: 'الباركود', k: 'code' }, { h: 'الصنف', k: 'name', wrap: 1 }, { h: 'رصيد النظام', k: 'sys', t: 'num', sum: 1 }, { h: 'المجرود (الرف)', k: 'q', t: 'num', sum: 1 }, { h: 'الفرق', k: 'diff', t: 'num', sum: 1, html: r => `<span class="${r.diff < 0 ? 'bad' : r.diff > 0 ? 'ok' : ''}">${fm(r.diff)}</span>` }, { h: 'قيمة الفرق', k: 'val', t: 'money', sum: 1 }, { h: '', k: () => '', html: r => `<button class="mini" data-jarddel="${r.id}">↩ إلغاء</button>` }] }))}</div>`;
+  }
+  function jardFind(q) {
+    q = (q || '').trim(); if (!q) return { none: 1 };
+    const P = Object.values(S.D.P);
+    const hit = P.find(p => String(p.code || '') === q); if (hit) return { one: hit };
+    const ql = q.toLowerCase(), m = P.filter(p => (p.name || '').toLowerCase().includes(ql) || String(p.code || '').includes(q)).slice(0, 40);
+    if (m.length === 1) return { one: m[0] }; if (m.length > 1) return { many: m }; return { none: 1 };
+  }
+  function jardEntry() {
+    const pick = S.sub.jardPick, sel = S.sub.jardSel ? S.D.P[S.sub.jardSel] : null, msg = S.sub.jardMsg || '';
+    let found = '';
+    if (pick && pick.length) found = `<div class="card"><h4 style="margin:0 0 8px">تطابق أكثر من صنف — اختر المطلوب:</h4><div class="jard-picks">${pick.map(x => `<button class="sm" data-jardpick="${x.id}">${esc(x.name)} — ${esc(x.code || '—')} · رصيد ${fm(x.st || 0)}</button>`).join('')}</div></div>`;
+    else if (sel) { const prev = (S.jard || {})[sel.id]; found = `<div class="card jard-entry-box"><div class="jard-qrow"><div><b style="font-size:16px">${esc(sel.name)}</b><div class="mut small">باركود: ${esc(sel.code || '—')} · رصيد النظام: <b>${fm(sel.st || 0)}</b>${prev ? ` · <span class="tag t-warn">مجرود مسبقاً: ${fm(prev.q)}</span>` : ''}</div></div><div class="jard-qin"><label>الكمية على الرف</label><input id="jardQty" type="number" step="any" inputmode="decimal" value="${prev ? prev.q : ''}" placeholder="الكمية ثم Enter"></div></div>${msg ? `<div class="jard-msg">${msg}</div>` : ''}</div>${card2(sel)}`; }
+    else if (msg) found = `<div class="card"><div class="jard-msg">${msg}</div></div>`;
+    return `<div class="card"><label class="jard-scan-lbl">📷 مسح الباركود / QR أو البحث بالاسم</label><input id="jardScan" class="jard-scan" autocomplete="off" placeholder="امسح الباركود/QR بالقارئ، أو اكتب اسم الصنف أو جزءاً منه ثم Enter…"><div class="iq-hint" style="margin-top:6px">💡 بعد ظهور الصنف اكتب الكمية واضغط Enter لترحيله إلى «المجرودة».</div></div>${found}`;
+  }
+  function jardShell() {
+    const t = S.sub.jardTab || 'entry', done = Object.keys(S.jard || {}).length, todo = jardTodoRows().length;
+    const tb = (k, n, b) => `<button data-sub="jardTab" data-v="${k}" class="${t === k ? 'on' : ''}">${n}${b != null ? ` (${fm(b)})` : ''}</button>`;
+    const subtabs = `<div class="hub-tabs" style="margin-bottom:12px">${tb('todo', 'الأصناف غير المجرودة', todo)}${tb('entry', '📥 إدخال الجرد')}${tb('done', 'الأصناف المجرودة', done)}<span style="margin-inline-start:auto"></span><button class="sm gold" id="jardFinish">✅ إنهاء الجرد وتصدير Excel</button> <button class="sm" id="jardClear">🧹 مسح بيانات الجرد الحالي</button></div>`;
+    return subtabs + (t === 'todo' ? jardTodo() : t === 'done' ? jardDone() : jardEntry());
+  }
+  function jardExportFinish() {
+    const todo = jardTodoRows(), j = S.jard || {};
+    const done = Object.keys(j).map(id => { const d = j[id], p = S.D.P[id] || {}; const diff = r2((d.q || 0) - (d.sys || 0)); return [d.code || '', d.name, r2(d.sys || 0), r2(d.q || 0), diff, r2(diff * (p.cost || p.price || 0)), fmtLogDate(d.t)]; });
+    if (typeof exportSheets !== 'function') return toast('التصدير غير متاح');
+    exportSheets(`جرد ${TODAY}.xlsx`, [
+      { name: 'الأصناف المجرودة', title: 'الأصناف المجرودة — جرد ' + TODAY, subtitle: S.set.pharmacy || '', columns: [{ h: 'الباركود', t: 'text', w: 16 }, { h: 'الصنف', t: 'text', w: 36 }, { h: 'رصيد النظام', t: 'num', sum: 1 }, { h: 'المجرود (الرف)', t: 'num', sum: 1 }, { h: 'الفرق', t: 'num', sum: 1 }, { h: 'قيمة الفرق', t: 'money', sum: 1 }, { h: 'وقت الجرد', t: 'text' }], rows: done },
+      { name: 'المتبقي لم يُجرد', title: 'الأصناف المتبقية (لم تُجرد) — جرد ' + TODAY, subtitle: S.set.pharmacy || '', columns: [{ h: 'الباركود', t: 'text', w: 16 }, { h: 'الصنف', t: 'text', w: 36 }, { h: 'التصنيف', t: 'text' }, { h: 'رصيد النظام', t: 'num', sum: 1 }, { h: 'سعر البيع', t: 'money' }], rows: todo.map(p => [p.code || '', p.name, p.gname || '', r2(p.st || 0), r2(p.price || 0)]) }
+    ]);
+    toast('تم تصدير ملف الجرد (المجرودة + المتبقية)');
+  }
+  function jardBind() {
+    const scan = $('#jardScan');
+    if (scan) {
+      scan.focus();
+      scan.onkeydown = ev => {
+        if (ev.key !== 'Enter') return; ev.preventDefault(); const r = jardFind(scan.value); S.sub.jardMsg = ''; S.sub.jardPick = null; S.sub.jardSel = null;
+        if (r.none) S.sub.jardMsg = '⚠️ لم يُعثر على صنف بهذا الباركود أو الاسم.';
+        else if (r.many) S.sub.jardPick = r.many.map(p => ({ id: p.id, name: p.name, code: p.code, st: p.st }));
+        else { const p = r.one; S.sub.jardSel = p.id; const prev = (S.jard || {})[p.id]; if (prev) S.sub.jardMsg = '⚠️ تم جرد هذا الصنف مسبقاً بكمية ' + fm(prev.q) + ' — يمكنك تعديل الكمية وإعادة الترحيل.'; else if ((p.st || 0) <= 0.0001) S.sub.jardMsg = '⚠️ هذا الصنف لا رصيد له في النظام (ليس ضمن قائمة غير المجرودة). يمكنك إدخال كميته إن وُجد على الرف.'; }
+        render();
+      };
+    }
+    const qty = $('#jardQty');
+    if (qty) {
+      qty.focus(); try { qty.select(); } catch (_) { /* */ }
+      qty.onkeydown = ev => {
+        if (ev.key !== 'Enter') return; ev.preventDefault(); const p = S.D.P[S.sub.jardSel]; if (!p) return; if (qty.value === '' || !(parseFloat(qty.value) >= 0)) return toast('اكتب كمية صحيحة');
+        const v = r2(parseFloat(qty.value)); S.jard = S.jard || {}; S.jard[p.id] = { q: v, sys: r2(p.st || 0), t: new Date().toISOString(), name: p.name, code: p.code || '' };
+        window.api.storeSet && window.api.storeSet('jard', S.jard); S.sub.jardSel = null; S.sub.jardMsg = ''; toast('✅ تم ترحيل: ' + p.name + ' — كمية ' + fm(v)); render();
+      };
+    }
+    document.querySelectorAll('[data-jardpick]').forEach(btn => btn.onclick = () => { const p = S.D.P[+btn.dataset.jardpick]; S.sub.jardSel = p.id; S.sub.jardPick = null; const prev = (S.jard || {})[p.id]; S.sub.jardMsg = prev ? ('⚠️ مجرود مسبقاً: ' + fm(prev.q)) : ((p.st || 0) <= 0.0001 ? '⚠️ لا رصيد له في النظام.' : ''); render(); });
+    document.querySelectorAll('[data-jarddel]').forEach(btn => btn.onclick = () => { delete S.jard[btn.dataset.jarddel]; window.api.storeSet && window.api.storeSet('jard', S.jard); render(); });
+    const fin = $('#jardFinish'); if (fin) fin.onclick = () => jardExportFinish();
+    const clr = $('#jardClear'); if (clr) clr.onclick = () => { if (!Object.keys(S.jard || {}).length) return toast('لا توجد بيانات جرد لمسحها'); if (confirm('سيتم مسح جميع بيانات الجرد الحالي (كل الأصناف المجرودة) نهائياً. متابعة؟')) { S.jard = {}; window.api.storeSet && window.api.storeSet('jard', {}); toast('تم مسح بيانات الجرد'); render(); } };
+  }
+
   PAGES.inquiry = {
     html() {
       if (!S.D) return '<div class="empty">لا توجد بيانات بعد — اضغط «تحديث البيانات».</div>';
+      const mode = S.sub.iqMode || 'inq';
+      const modeTabs = `<div class="hub-tabs iq-modetabs"><button data-sub="iqMode" data-v="inq" class="${mode === 'inq' ? 'on' : ''}">🔎 استعلام عن صنف</button><button data-sub="iqMode" data-v="jard" class="${mode === 'jard' ? 'on' : ''}">📦 الجرد</button></div>`;
+      if (mode === 'jard') return modeTabs + jardShell();
       const q = IQ();
-      return `<div class="iq-top">
+      return modeTabs + `<div class="iq-top">
         <div class="iq-scan"><span class="iq-ic">🔎</span><input id="iqIn" type="text" placeholder="امسح باركود أو QR، أو اكتب اسم الصنف أو جزءاً منه…" autocomplete="off" value="${esc(q.sel ? '' : (q.q || ''))}"><button id="iqClr" class="sm" title="مسح">✕</button></div>
         <div class="iq-hint">💡 امسح الباركود/QR بالقارئ مباشرةً، أو ابحث بالاسم. يدعم أكثر من كلمة.</div>
       </div><div id="iqBody"></div>`;
     },
     after() {
+      if ((S.sub.iqMode || 'inq') === 'jard') { jardBind(); return; }
       const inp = $('#iqIn'), body = $('#iqBody'); if (!inp || !body) return;
       inp.focus();
       let t = null;

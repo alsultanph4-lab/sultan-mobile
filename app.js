@@ -1267,6 +1267,7 @@ async function refresh(ev) {
   S.set = await window.api.getSettings(); S.market = await window.api.getMarket() || {};
   S.lic = await window.api.getLicense(); S.contacts = await window.api.getContacts() || []; S.sent = await window.api.getSent() || {};
   S.prodlog = await window.api.storeGet('prodlog', []) || [];
+  S.jard = await window.api.storeGet('jard', {}) || {};
   applyBrand(); setPreset('month'); renderNav();
   if (!S.lic.active) { showLoader(false); go('license'); return; }
   if (S.lic.mode === 'trial') { $('#note').hidden = false; $('#note').innerHTML = `نسخة تجريبية — متبقٍ ${S.lic.trialLeft} يوم. <a href="#" data-page="license">تفعيل البرنامج</a>`; }
