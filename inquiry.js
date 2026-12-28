@@ -356,8 +356,8 @@
   }
   function jardFind(q) {
     q = (q || '').trim(); if (!q) return { none: 1 };
+    const hit = byCode(q); if (hit) return { one: hit };   // يدعم باركود/QR ثنائي الأبعاد للأدوية (GS1)
     const P = Object.values(S.D.P);
-    const hit = P.find(p => String(p.code || '') === q); if (hit) return { one: hit };
     const ql = q.toLowerCase(), m = P.filter(p => (p.name || '').toLowerCase().includes(ql) || String(p.code || '').includes(q)).slice(0, 40);
     if (m.length === 1) return { one: m[0] }; if (m.length > 1) return { many: m }; return { none: 1 };
   }
