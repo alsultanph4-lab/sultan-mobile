@@ -333,6 +333,23 @@
     .jard-qin label{font-weight:700;color:#1A2D5A;font-size:13px}
     .jard-qin input{min-height:48px;font-size:22px;text-align:center;border:2px solid #C9A227;border-radius:12px;font-family:inherit;outline:none;width:200px;max-width:60vw}
     .jard-msg{margin-top:10px;padding:10px 12px;border-radius:10px;background:#fff6e5;color:#8a5a00;font-weight:700;border:1px solid #f0d58a}
+    .jard-ident{flex:1;min-width:230px}
+    .jard-name{font-size:21px;font-weight:800;display:block;line-height:1.25}
+    .jard-sub{font-size:14px;margin-top:4px}
+    .jard-sysbox{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px 20px;border-radius:14px;min-width:135px}
+    .jard-sys-lbl{font-size:13px;font-weight:700;opacity:.9}
+    .jard-sys-val{font-size:42px;font-weight:900;line-height:1.05}
+    .jard-sys-unit{font-size:12px;opacity:.85}
+    .sys-ok{background:#e7f8ef;color:#0b7a4b;border:2px solid #9be0bf}
+    .sys-warn{background:#fff3df;color:#b26a00;border:2px solid #f3c87e}
+    .sys-bad{background:#fdeaea;color:#c0392b;border:2px solid #f2b2ab}
+    .jard-dupes{margin-top:12px;padding:10px 12px;border-radius:10px;background:#fff6e5;border:1px solid #f0d58a}
+    .jard-dup-h{font-weight:800;color:#8a5a00;margin-bottom:6px;font-size:13px}
+    .jard-dup{padding:7px 9px;border-radius:8px;background:#fff;border:1px solid #f0d58a;margin-bottom:5px}
+    .jard-dup:last-child{margin-bottom:0}.jard-dup.has-mv{border-color:#9be0bf}
+    .jard-dup-nm{font-weight:700;color:#1A2D5A;font-size:14px}
+    .jard-dup-meta{display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:12.5px;color:#555;margin-top:3px}
+    .jard-mv-yes{color:#0b7a4b;font-weight:700}.jard-mv-no{color:#94a3b8;font-weight:700}
     .jard-picks{display:flex;flex-direction:column;gap:6px}.jard-picks button{text-align:right;min-height:40px}
     .jard-done .ok{color:#0b7a4b;font-weight:700}.jard-done .bad{color:#c0392b;font-weight:700}
     .mini{min-height:28px;padding:0 8px;border:1px solid #e1e8f2;background:#fff;border-radius:8px;cursor:pointer;font-family:inherit;font-size:12px}`;
@@ -361,11 +378,41 @@
     const ql = q.toLowerCase(), m = P.filter(p => (p.name || '').toLowerCase().includes(ql) || String(p.code || '').includes(q)).slice(0, 40);
     if (m.length === 1) return { one: m[0] }; if (m.length > 1) return { many: m }; return { none: 1 };
   }
+  // أصناف أخرى لها نفس الباركود + بيان حركتها
+  function jardDupes(p) {
+    const code = String(p.code || '').trim(); if (!code) return [];
+    const dn = x => String(x == null ? '' : x).replace(/[^0-9]/g, '').replace(/^0+/, '');
+    const cd = dn(code);
+    const KIND = { sale: 'بيع', sret: 'مرتجع بيع', buy: 'شراء', pret: 'مرتجع شراء', count: 'تسوية/جرد', trans: 'تحويل مخازن', open: 'رصيد أول مدة' };
+    const out = [];
+    for (const id in S.D.P) {
+      const q = S.D.P[id]; if (q.id === p.id) continue;
+      const qc = String(q.code || '').trim(); if (!qc) continue;
+      if (qc === code || (cd && dn(qc) === cd)) {
+        const mv = moves(q.id);
+        const kinds = [...new Set(mv.map(m => KIND[m.k]).filter(Boolean))];
+        const lastD = mv.reduce((a, m) => (m.d && m.d > a ? m.d : a), '');
+        out.push({ p: q, st: q.st || 0, n: mv.length, kinds, lastD, counted: !!(S.jard || {})[q.id] });
+      }
+    }
+    return out.sort((a, b) => b.n - a.n);
+  }
   function jardEntry() {
     const pick = S.sub.jardPick, sel = S.sub.jardSel ? S.D.P[S.sub.jardSel] : null, msg = S.sub.jardMsg || '';
     let found = '';
     if (pick && pick.length) found = `<div class="card"><h4 style="margin:0 0 8px">تطابق أكثر من صنف — اختر المطلوب:</h4><div class="jard-picks">${pick.map(x => `<button class="sm" data-jardpick="${x.id}">${esc(x.name)} — ${esc(x.code || '—')} · رصيد ${fm(x.st || 0)}</button>`).join('')}</div></div>`;
-    else if (sel) { const prev = (S.jard || {})[sel.id]; found = `<div class="card jard-entry-box"><div class="jard-qrow"><div><b style="font-size:16px">${esc(sel.name)}</b><div class="mut small">باركود: ${esc(sel.code || '—')} · رصيد النظام: <b>${fm(sel.st || 0)}</b>${prev ? ` · <span class="tag t-warn">مجرود مسبقاً: ${fm(prev.q)}</span>` : ''}</div></div><div class="jard-qin"><label>الكمية على الرف</label><input id="jardQty" type="number" step="any" inputmode="decimal" value="${prev ? prev.q : ''}" placeholder="الكمية ثم Enter"></div></div>${msg ? `<div class="jard-msg">${msg}</div>` : ''}</div>${card2(sel)}`; }
+    else if (sel) {
+      const prev = (S.jard || {})[sel.id];
+      const stv = sel.st || 0;
+      const stcls = stv <= 0.0001 ? 'sys-bad' : (sel.min && stv <= sel.min ? 'sys-warn' : 'sys-ok');
+      const dupes = jardDupes(sel);
+      const dupHtml = dupes.length ? `<div class="jard-dupes"><div class="jard-dup-h">⚠️ يوجد ${fm(dupes.length)} صنف آخر بنفس الباركود:</div>${dupes.map(d => `<div class="jard-dup ${d.n ? 'has-mv' : 'no-mv'}"><div class="jard-dup-nm">${esc(d.p.name)} <span class="mut" style="font-weight:600">(رقم ${d.p.id})</span></div><div class="jard-dup-meta"><span>رصيد النظام: <b>${fm(d.st)}</b></span>${d.counted ? '<span class="tag t-warn">مجرود</span>' : ''}${d.n ? `<span class="jard-mv-yes">✔ له حركة: ${d.kinds.join('، ')}${d.lastD ? ` — آخرها ${d.lastD}` : ''}</span>` : '<span class="jard-mv-no">✖ بدون أي حركة</span>'}</div></div>`).join('')}</div>` : '';
+      found = `<div class="card jard-entry-box"><div class="jard-qrow">
+        <div class="jard-ident"><b class="jard-name">${esc(sel.name)}</b><div class="jard-sub mut">باركود: <span dir="ltr">${esc(sel.code || '—')}</span> · رقم الصنف: ${sel.id}${prev ? ` · <span class="tag t-warn">مجرود مسبقاً: ${fm(prev.q)}</span>` : ''}</div>${dupHtml}</div>
+        <div class="jard-sysbox ${stcls}"><span class="jard-sys-lbl">رصيد النظام</span><span class="jard-sys-val">${fm(stv)}</span><span class="jard-sys-unit">وحدة</span></div>
+        <div class="jard-qin"><label>الكمية على الرف</label><input id="jardQty" type="number" step="any" inputmode="decimal" value="${prev ? prev.q : ''}" placeholder="الكمية ثم Enter"></div>
+      </div>${msg ? `<div class="jard-msg">${msg}</div>` : ''}</div>${card2(sel)}`;
+    }
     else if (msg) found = `<div class="card"><div class="jard-msg">${msg}</div></div>`;
     return `<div class="card"><label class="jard-scan-lbl">📷 مسح الباركود / QR أو البحث بالاسم</label><input id="jardScan" class="jard-scan" autocomplete="off" placeholder="امسح الباركود/QR بالقارئ، أو اكتب اسم الصنف أو جزءاً منه ثم Enter…"><div class="iq-hint" style="margin-top:6px">💡 بعد ظهور الصنف اكتب الكمية واضغط Enter لترحيله إلى «المجرودة».</div></div>${found}`;
   }
