@@ -46,7 +46,7 @@ const PAGE_DESC = {
   recon: 'مطابقة البرنامج مع الكاشير', audit: 'التدقيق ومنع الهدر والتلاعب', quality: 'جودة بيانات الأصناف', insights: 'تحليل الأسباب وسيناريوهات ماذا لو', tips: 'نصائح لكل دور في الصيدلية', ai: 'اسأل المساعد عن بياناتك',
   settings: 'إعدادات البرنامج', branches: 'الفروع', support: 'التحديثات والدعم', license: 'الترخيص والتفعيل'
 };
-const RANGE_PAGES = new Set(['closings', 'overview', 'salesKpi', 'sales', 'salesItems', 'returns', 'wasfaty', 'employees', 'incentives', 'purKpi', 'purchases', 'purItems', 'purReturns', 'finance', 'insights', 'recon', 'pricing', 'today', 'branches', 'promo', 'stock']);
+const RANGE_PAGES = new Set(['closings', 'overview', 'salesKpi', 'sales', 'salesItems', 'returns', 'wasfaty', 'employees', 'incentives', 'purKpi', 'purchases', 'purItems', 'purReturns', 'finance', 'insights', 'recon', 'pricing', 'today', 'branches', 'promo', 'stock', 'credit']);
 const hubOf = p => Object.keys(HUBS).find(h => HUBS[h].tabs.some(t => t[0] === p)) || null;
 const pTitle = k => HUBS[k] ? HUBS[k].t : ((NAV0.find(n => n[0] === k) || [])[1] || k);
 const grpOf = k => (GROUPS.find(g => g[2].includes(k) || g[2].includes(hubOf(k))) || [])[1] || '';

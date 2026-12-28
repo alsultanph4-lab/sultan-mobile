@@ -89,10 +89,10 @@ PAGES.credit = {
     const sel = L.find(o => o.key === S.sub.crA);
     // كل الفواتير الآجلة المستحقة (مسلسلة بالتاريخ/الوقت) مع تحديد للتحصيل أو الطباعة
     const ALLINV = [];
-    for (const o of V) { const ti = crTypeInfo(o.cfg.type); for (const iv of o.inv) if (iv.left > 0.005) ALLINV.push({ ...iv, acctKey: o.key, acctName: o.name, type: o.cfg.type, typeName: ti[1], typeColor: ti[2] }); }
+    for (const o of V) { const ti = crTypeInfo(o.cfg.type); for (const iv of o.inv) if (iv.left > 0.005 && iv.d >= S.from && iv.d <= S.to) ALLINV.push({ ...iv, acctKey: o.key, acctName: o.name, type: o.cfg.type, typeName: ti[1], typeColor: ti[2] }); }
     S._crInv = ALLINV; S.sub.crSel ||= {};
     const invTot = sum(ALLINV, iv => iv.left), lateN = ALLINV.filter(iv => iv.late).length;
-    const invCard = card(`كل الفواتير الآجلة المستحقة (آجل + تمارا) — ${fm(ALLINV.length)} فاتورة بإجمالي ${fm(invTot, 2)} ر.س${lateN ? ` · ${lateN} متأخرة` : ''} — حدّد فواتير للتحصيل أو الطباعة`,
+    const invCard = card(`الفواتير الآجلة المستحقة ضمن الفترة (${S.from} ← ${S.to}) — ${fm(ALLINV.length)} فاتورة بإجمالي ${fm(invTot, 2)} ر.س${lateN ? ` · ${lateN} متأخرة` : ''} — حدّد فواتير للتحصيل أو الطباعة`,
       table('tCrInv', {
         title: 'الفواتير الآجلة المستحقة', sheet: 'الفواتير الآجلة', rows: ALLINV, sort: { k: 'التاريخ والوقت', dir: -1 },
         cols: [
