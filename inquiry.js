@@ -9,6 +9,34 @@
   if (typeof GROUPS !== 'undefined') { const g = GROUPS.find(x => x[0] === 'day'); if (g && !g[2].includes('inquiry')) g[2].splice(1, 0, 'inquiry'); }
   try { ['pharm', 'acct'].forEach(r => { if (ROLE_DEF[r] && ROLE_DEF[r].pages && !ROLE_DEF[r].pages.includes('inquiry')) ROLE_DEF[r].pages.push('inquiry'); }); } catch { /* */ }
 
+  // تسجيل صفحة «سجل التغييرات» (سجل تعديلات كروت كل الأصناف)
+  if (typeof NAV !== 'undefined' && !NAV.some(n => n[0] === 'changelog')) NAV.push(['changelog', 'سجل التغييرات']);
+  if (typeof NAV0 !== 'undefined' && !NAV0.some(n => n[0] === 'changelog')) NAV0.push(['changelog', 'سجل التغييرات', '🕑']);
+  if (typeof SOLO_I !== 'undefined') SOLO_I.changelog = '🕑';
+  if (typeof PAGE_DESC !== 'undefined') PAGE_DESC.changelog = 'سجل التغييرات على كروت الأصناف (الاسم/الباركود/السعر/الضريبة/التصنيف) قبل وبعد مرتّبة بالتاريخ';
+  if (typeof GROUPS !== 'undefined') { const g = GROUPS.find(x => x[0] === 'day'); if (g && !g[2].includes('changelog')) { const i = g[2].indexOf('inquiry'); g[2].splice(i < 0 ? g[2].length : i + 1, 0, 'changelog'); } }
+  if (typeof RANGE_PAGES !== 'undefined') RANGE_PAGES.add('changelog');
+  try { ['pharm', 'acct'].forEach(r => { if (ROLE_DEF[r] && ROLE_DEF[r].pages && !ROLE_DEF[r].pages.includes('changelog')) ROLE_DEF[r].pages.push('changelog'); }); } catch { /* */ }
+
+  // تنسيق قيم السجل حسب نوع الحقل
+  const fmtLogVal = (f, v) => f === 'p' ? (fin(v) ? fm(+v, 2) + ' ر.س' : '—') : f === 'tx' ? (fm(+v || 0) + '%') : (f === 'mn' || f === 'mx') ? fm(+v || 0) : esc(v == null || v === '' ? '—' : String(v));
+  const fmtLogDate = t => { try { const d = new Date(t); return d.toLocaleDateString('ar-SA-u-nu-latn') + ' ' + d.toLocaleTimeString('ar-SA-u-nu-latn', { hour: '2-digit', minute: '2-digit' }); } catch { return String(t || ''); } };
+  const FIELD_CHIP = { n: 't-info', c: 't-info', p: 't-ok', tx: 't-warn', g: 't-pur', mn: '', mx: '' };
+  // كارت سجل التغييرات لصنف واحد (داخل صفحة الاستعلام)
+  function iqLogCard(p) {
+    const log = (S.prodlog || []).filter(e => e.id === p.id).slice().sort((a, b) => a.t < b.t ? 1 : -1);
+    const body = log.length ? table('tIqLog', {
+      title: 'سجل تغييرات الصنف — ' + p.name, sheet: 'سجل التغييرات', rows: log, sort: null,
+      cols: [
+        { h: 'التاريخ', k: e => fmtLogDate(e.t) },
+        { h: 'نوع التغيير', k: 'fn', html: e => `<span class="tag ${FIELD_CHIP[e.f] || 't-info'}">${esc(e.fn)}</span>` },
+        { h: 'قبل التغيير', k: e => fmtLogVal(e.f, e.o), wrap: 1 },
+        { h: 'بعد التغيير', k: e => fmtLogVal(e.f, e.n), wrap: 1 }
+      ]
+    }) : '<div class="mut" style="padding:10px">لا توجد تغييرات مسجّلة على هذا الصنف بعد. يبدأ التسجيل تلقائياً عند أول تحميل للبيانات بعد تفعيل الميزة، ويُضاف أي تعديل تعمله لاحقاً في أوريجا على الاسم أو الباركود أو السعر أو الضريبة أو التصنيف أو الحدود.</div>';
+    return card('سجل التغييرات على كارت هذا الصنف (قبل / بعد)', body);
+  }
+
   const IQ = () => (S.sub.iq ||= { sel: null, q: '', type: 'all', mode: 'all', from: '', to: '', dir: -1 });
   const nn = s => (typeof normName === 'function' ? normName(s) : String(s || '').toLowerCase());
 
@@ -153,8 +181,40 @@
       ]
     };
     const head = `<div class="iq-head"><div class="iq-hname"><b>${esc(p.name)}</b> <span class="mut" dir="ltr">${esc(p.code || '')}</span></div><div class="iq-acts"><button class="sm pri" id="iqPrev">👁 معاينة وطباعة</button><button class="sm" id="iqPdf">PDF</button><button class="sm gold" id="iqXls">Excel</button></div></div>`;
-    return `${head}${kpis}<div class="iq-cards">${details}${totals}${bat}</div>${card('كل حركات الصنف مرتّبة بالتاريخ', bar + table('tIq', spec))}`;
+    return `${head}${kpis}<div class="iq-cards">${details}${totals}${bat}</div>${iqLogCard(p)}${card('كل حركات الصنف مرتّبة بالتاريخ', bar + table('tIq', spec))}`;
   }
+
+  // ---------- صفحة «سجل التغييرات» الشاملة لكل الأصناف ----------
+  PAGES.changelog = {
+    html() {
+      const all = S.prodlog || [];
+      const sub = S.sub.cl || 'all';
+      const want = { all: null, n: ['n'], c: ['c'], p: ['p'], tx: ['tx'], g: ['g'], lim: ['mn', 'mx'] }[sub];
+      let rows = all.filter(e => {
+        if (want && !want.includes(e.f)) return false;
+        const d = String(e.t || '').slice(0, 10);
+        if (S.from && d < S.from) return false; if (S.to && d > S.to) return false;
+        return true;
+      }).slice().sort((a, b) => a.t < b.t ? 1 : -1);
+      const cnt = f => all.filter(e => e.f === f).length;
+      const fb = (k, n) => `<button data-sub="cl" data-v="${k}" class="${sub === k ? 'on' : ''}">${n}</button>`;
+      const bar = `<div class="iq-bar"><div class="tgl-grp">${fb('all', 'الكل')}${fb('n', 'الاسم')}${fb('c', 'الباركود')}${fb('p', 'السعر')}${fb('tx', 'الضريبة')}${fb('g', 'التصنيف')}${fb('lim', 'الحدود')}</div></div>`;
+      const note = all.length ? '' : `<div class="empty">لا توجد تغييرات مسجّلة بعد. يرصد البرنامج تلقائياً أي تعديل على كروت الأصناف (الاسم/الباركود/السعر/الضريبة/التصنيف/الحدود) اعتباراً من أول تحميل للبيانات بعد تفعيل الميزة، ويعرضه هنا قبل/بعد مرتّباً بالتاريخ.</div>`;
+      const kpis = `<div class="kpis">${kpi('إجمالي التغييرات', fm(all.length), 'hl')}${kpi('ضمن الفترة', fm(rows.length))}${kpi('تغييرات الأسعار', fm(cnt('p')))}${kpi('الأسماء + الباركود', fm(cnt('n') + cnt('c')))}${kpi('الضريبة + التصنيف', fm(cnt('tx') + cnt('g')))}</div>`;
+      const spec = {
+        title: 'سجل التغييرات على كروت الأصناف', sheet: 'سجل التغييرات', rows, sort: null,
+        cols: [
+          { h: 'التاريخ', k: e => fmtLogDate(e.t) },
+          { h: 'الصنف', k: 'name', wrap: 1 },
+          { h: 'الباركود', k: e => e.code || '' },
+          { h: 'نوع التغيير', k: 'fn', html: e => `<span class="tag ${FIELD_CHIP[e.f] || 't-info'}">${esc(e.fn)}</span>` },
+          { h: 'قبل التغيير', k: e => fmtLogVal(e.f, e.o), wrap: 1 },
+          { h: 'بعد التغيير', k: e => fmtLogVal(e.f, e.n), wrap: 1 }
+        ]
+      };
+      return `${kpis}${note}${card('سجل كل التغييرات على كروت الأصناف — قبل / بعد، مرتّبة بالتاريخ (أحدث أولاً)', bar + table('tCL', spec))}`;
+    }
+  };
 
   /* ---------- نتائج البحث بالاسم ---------- */
   function results(list) {

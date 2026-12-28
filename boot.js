@@ -2,6 +2,7 @@
 /* بوابة الجوال لصيدلية السلطان:
    - رمز دخول (PIN) يفكّ تشفير البيانات الخام الكاملة (AES-GCM + PBKDF2، مضغوطة gzip)
    - طبقة توافق window.api تعوّض عن Electron فيعمل كود المكتبي كما هو على الجوال */
+window.__MOBILE = true; // علامة الجوال: يوقف رصد تغييرات الأصناف (يتم على المكتبي فقط)
 (function () {
   const NOOP = () => { };
   const toastMsg = m => { try { window.toast && window.toast(m); } catch (e) { } };

@@ -63,6 +63,7 @@ function indexData() {
   const B = R.batches.map(b => { const p = prod(b[0]); const dl = b[2] ? days(TODAY, b[2]) : null; return { p, q: b[1], e: b[2], src: b[3], dl, val: b[1] * (p.cost || 0) }; });
   for (const b of B) { if (b.e && b.dl !== null) { if (!b.p.nextExp || b.e < b.p.nextExp) b.p.nextExp = b.e; } }
   S.D = { P, SH, RH, PH, PRH, B, minD, maxD, vFrom, span, fastCut };
+  try { trackProdChanges(); } catch (e) { /* */ }
   S.cache = {};
 }
 const FL = { out: ['نافد', 't-bad'], low: ['نفاد وشيك', 't-bad'], dead: ['راكد', 't-warn'], over: ['مخزون زائد', 't-warn'], fast: ['سريع الدوران', 't-ok'], abovemax: ['فوق الحد الأعلى', 't-pur'] };
@@ -119,6 +120,36 @@ function chart(id, type, data, opts = {}) {
 }
 function deepMerge(a, b) { for (const k in b) { if (b[k] && typeof b[k] === 'object' && !Array.isArray(b[k]) && a[k] && typeof a[k] === 'object') deepMerge(a[k], b[k]); else a[k] = b[k]; } return a; }
 const short = (s, n = 34) => (s = String(s || '')).length > n ? s.slice(0, n - 1) + '…' : s;
+
+/* ---------- رصد تغييرات كروت الأصناف (قبل/بعد) ---------- */
+// حقول كارت الصنف المتتبّعة: الاسم، الباركود، سعر البيع، الضريبة، التصنيف، الحدّان
+const PLOG_FIELDS = [['n', 'الاسم', p => p.name || ''], ['c', 'الباركود', p => p.code || ''], ['p', 'سعر البيع', p => +p.price || 0], ['tx', 'الضريبة', p => +p.taxp || 0], ['g', 'التصنيف', p => p.gname || ''], ['mn', 'الحد الأدنى', p => +p.min || 0], ['mx', 'الحد الأعلى', p => +p.max || 0]];
+async function trackProdChanges() {
+  try {
+    if (window.__MOBILE) return;                 // التتبّع على المكتبي فقط؛ الجوال يعرض ما وصله
+    if (!S.D || !S.D.P || !window.api || !window.api.storeGet) return;
+    const cur = {};
+    for (const id in S.D.P) { const p = S.D.P[id], o = {}; for (const [k, , g] of PLOG_FIELDS) o[k] = g(p); cur[id] = o; }
+    const snap = await window.api.storeGet('prodsnap', null);
+    if (!snap || typeof snap !== 'object') { await window.api.storeSet('prodsnap', cur); return; } // أول مرة: خط أساس بلا سجل
+    const t = (S.raw && S.raw.meta && S.raw.meta.fileTime) || new Date().toISOString();
+    let log = await window.api.storeGet('prodlog', []); if (!Array.isArray(log)) log = [];
+    const add = [];
+    for (const id in cur) {
+      const a = snap[id]; if (!a) continue;      // صنف جديد ليس تغييراً
+      const b = cur[id], p = S.D.P[id];
+      for (const [k, lbl] of PLOG_FIELDS) {
+        const ov = a[k], nv = b[k]; if (ov === undefined) continue;
+        const num = typeof nv === 'number' || typeof ov === 'number';
+        const changed = num ? Math.abs((+nv || 0) - (+ov || 0)) > 0.0001 : String(ov) !== String(nv);
+        if (changed) add.push({ t, id: +id, name: p.name, code: p.code || '', f: k, fn: lbl, o: ov, n: nv });
+      }
+    }
+    if (add.length) { log = log.concat(add); if (log.length > 8000) log = log.slice(log.length - 8000); await window.api.storeSet('prodlog', log); S.prodlog = log; }
+    await window.api.storeSet('prodsnap', cur);
+    if (add.length && (S.page === 'changelog' || S.page === 'inquiry')) render();
+  } catch (e) { try { window.api.log && window.api.log('track ' + e.message); } catch (_) { } }
+}
 
 /* ---------- الجداول ---------- */
 // spec: {title, sheet, cols:[{k,h,t,sum,html,w}], rows, sort:{k,dir}}
@@ -1235,6 +1266,7 @@ async function refresh(ev) {
   bind();
   S.set = await window.api.getSettings(); S.market = await window.api.getMarket() || {};
   S.lic = await window.api.getLicense(); S.contacts = await window.api.getContacts() || []; S.sent = await window.api.getSent() || {};
+  S.prodlog = await window.api.storeGet('prodlog', []) || [];
   applyBrand(); setPreset('month'); renderNav();
   if (!S.lic.active) { showLoader(false); go('license'); return; }
   if (S.lic.mode === 'trial') { $('#note').hidden = false; $('#note').innerHTML = `نسخة تجريبية — متبقٍ ${S.lic.trialLeft} يوم. <a href="#" data-page="license">تفعيل البرنامج</a>`; }
