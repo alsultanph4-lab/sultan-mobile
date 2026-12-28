@@ -193,7 +193,9 @@ function crStatement(o) {
 }
 function crExcel() {
   const L = S._cr, m = S.sub.crM;
+  const periodDue = L.map(o => { const inv = o.inv.filter(iv => iv.left > 0.005 && iv.d >= S.from && iv.d <= S.to); return [o.name, crTypeName(o.cfg.type), inv.length, r2(sum(inv, iv => iv.left))]; }).filter(r => r[3] > 0.005).sort((a, b) => b[3] - a[3]);
   exportSheets(`الآجل والتحصيل ${m}.xlsx`, [
+    { name: 'المستحق لكل عميل', title: `إجمالي المستحق لكل عميل — الفترة ${S.from} إلى ${S.to}`, subtitle: S.set.pharmacy || '', columns: [{ h: 'العميل / الحساب', t: 'text', w: 34 }, { h: 'النوع', t: 'text' }, { h: 'عدد الفواتير المستحقة', t: 'int', sum: 1 }, { h: 'إجمالي المستحق', t: 'money', sum: 1 }], rows: periodDue },
     { name: 'الحركة الشهرية', title: 'الآجل والتحصيل — ' + mName(m), subtitle: S.set.pharmacy || '', columns: [{ h: 'الحساب', t: 'text', w: 30 }, { h: 'النوع', t: 'text' }, { h: 'رصيد أول الشهر', t: 'money', sum: 1 }, { h: 'آجل الشهر', t: 'money', sum: 1 }, { h: 'مرتجع', t: 'money', sum: 1 }, { h: 'المحصّل', t: 'money', sum: 1 }, { h: 'عمولة/رسوم', t: 'money', sum: 1 }, { h: 'رصيد آخر الشهر', t: 'money', sum: 1 }, { h: 'موعد التحصيل', t: 'text' }],
       rows: L.map(o => { const x = crMonth(o, m); return [o.name, crTypeName(o.cfg.type), r2(x.open), r2(x.s), r2(x.r), r2(x.c), r2(x.f), r2(x.close), o.nextDue]; }).filter(r => r.slice(2, 8).some(v => Math.abs(v) > .005)) },
     { name: 'الفواتير الآجلة', title: 'الفواتير الآجلة والمتبقي', columns: [{ h: 'الحساب', t: 'text', w: 28 }, { h: 'الفاتورة', t: 'int' }, { h: 'التاريخ', t: 'date' }, { h: 'الآجل', t: 'money', sum: 1 }, { h: 'المتبقي', t: 'money', sum: 1 }, { h: 'موعد التحصيل', t: 'text' }, { h: 'العمر بالأيام', t: 'int' }],
