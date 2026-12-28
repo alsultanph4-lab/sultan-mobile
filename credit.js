@@ -17,6 +17,8 @@ const crKey = n => normName(String(n || '').replace(/[()]/g, ' ')).trim() || '�
 const crPaid = h => h.inc == null ? h.tot : Math.min(Math.max(h.inc, 0), h.tot);
 // فواتير التقسيط: حساب باسم تمارا/تابي أو كلمة «تمارا/تابي» في ملاحظات الفاتورة
 const BNPL_RE = /تمار|تابي|تابى|tamara|tabby/i;
+const crHM = m => m >= 0 ? `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}` : '';
+const crTypeInfo = t => CR_TYPES.find(x => x[0] === t) || ['', '', '#8a94a6'];
 const crBnpl = h => BNPL_RE.test((h.note || '') + ' ' + (h.acc || ''));
 const crProv = h => /تابي|تابى|tabby/i.test((h.note || '') + ' ' + (h.acc || '')) ? 'تابي' : 'تمارا';
 
@@ -39,7 +41,7 @@ function crLedger() {
   const wasIds = new Set(D.SH.filter(h => h.w && h.aid).map(h => h.aid));
   const A = {}, get = (name, aid) => { const isCash = aid === cash; const key = isCash ? '__cash' : crKey(name); return A[key] ||= { key, name: isCash ? 'عميل نقدي — فروقات تحصيل' : name, aids: new Set(), inv: [], ret: [], col: [] }; };
   const getP = prov => A[crKey(prov)] ||= { key: crKey(prov), name: prov, aids: new Set(), inv: [], ret: [], col: [] };
-  for (const h of D.SH) { if (h.w) continue; const cr = h.tot - crPaid(h); if (cr <= 0.005) continue; const bn = crBnpl(h), o = bn ? getP(crProv(h)) : get(h.acc, h.aid); if (!bn) o.aids.add(h.aid); o.inv.push({ id: h.id, d: h.d, amt: cr, tot: h.tot, u: h.u, cust: bn && !BNPL_RE.test(h.acc || '') ? h.acc : '' }); }
+  for (const h of D.SH) { if (h.w) continue; const cr = h.tot - crPaid(h); if (cr <= 0.005) continue; const bn = crBnpl(h), o = bn ? getP(crProv(h)) : get(h.acc, h.aid); if (!bn) o.aids.add(h.aid); o.inv.push({ id: h.id, d: h.d, m: h.m, amt: cr, tot: h.tot, u: h.u, cust: bn && !BNPL_RE.test(h.acc || '') ? h.acc : '' }); }
   for (const h of D.RH) { if (h.w) continue; const cr = h.tot - (h.inc == null ? h.tot : Math.min(Math.max(h.inc, 0), h.tot)); if (cr <= 0.005) continue; const o = get(h.acc, h.aid); o.ret.push({ id: h.id, d: h.d, amt: cr }); }
   for (const r of R.rc || []) {
     const [d, aid, amt, hid, u, note] = r; if (!aid || aid === cash || wasIds.has(aid) || amt <= 0) continue;
@@ -85,11 +87,34 @@ PAGES.credit = {
     const sum1 = k => sum(MM, r => r.x[k]);
     const accOpts = L.filter(o => o.key !== '__cash').map(o => `<option value="${esc(o.key)}" ${S.sub.crA === o.key ? 'selected' : ''}>${esc(o.name)}</option>`).join('');
     const sel = L.find(o => o.key === S.sub.crA);
+    // كل الفواتير الآجلة المستحقة (مسلسلة بالتاريخ/الوقت) مع تحديد للتحصيل أو الطباعة
+    const ALLINV = [];
+    for (const o of V) { const ti = crTypeInfo(o.cfg.type); for (const iv of o.inv) if (iv.left > 0.005) ALLINV.push({ ...iv, acctKey: o.key, acctName: o.name, type: o.cfg.type, typeName: ti[1], typeColor: ti[2] }); }
+    S._crInv = ALLINV; S.sub.crSel ||= {};
+    const invTot = sum(ALLINV, iv => iv.left), lateN = ALLINV.filter(iv => iv.late).length;
+    const invCard = card(`كل الفواتير الآجلة المستحقة (آجل + تمارا) — ${fm(ALLINV.length)} فاتورة بإجمالي ${fm(invTot, 2)} ر.س${lateN ? ` · ${lateN} متأخرة` : ''} — حدّد فواتير للتحصيل أو الطباعة`,
+      table('tCrInv', {
+        title: 'الفواتير الآجلة المستحقة', sheet: 'الفواتير الآجلة', rows: ALLINV, sort: { k: 'التاريخ والوقت', dir: -1 },
+        cols: [
+          { h: '☑', k: () => '', html: iv => `<input type="checkbox" class="cr-ck" data-crck="${iv.id}" ${S.sub.crSel[iv.id] ? 'checked' : ''}>` },
+          { h: 'التاريخ والوقت', k: iv => iv.d + (iv.m >= 0 ? ' ' + crHM(iv.m) : '') },
+          { h: 'رقم الفاتورة', k: 'id', t: 'int' },
+          { h: 'الحساب / العميل', k: iv => iv.acctName + (iv.cust && iv.cust !== iv.acctName ? ' — ' + iv.cust : ''), wrap: 1 },
+          { h: 'النوع', k: 'typeName', html: iv => `<span class="tag" style="background:${iv.typeColor}1f;color:${iv.typeColor};border-color:${iv.typeColor}55">${esc(iv.typeName)}</span>` },
+          { h: 'إجمالي الفاتورة', k: 'tot', t: 'money', sum: 1 },
+          { h: 'المتبقي (آجل)', k: 'left', t: 'money', sum: 1 },
+          { h: 'موعد التحصيل', k: iv => iv.due || '—' },
+          { h: 'العمر (يوم)', k: 'age', t: 'int' },
+          { h: 'الحالة', k: iv => iv.late ? 'متأخر' : 'مستحق', html: iv => iv.late ? '<span class="tag t-bad">متأخر</span>' : '<span class="tag t-info">مستحق</span>' }
+        ]
+      }),
+      `<button class="sm" id="crSelAll">تحديد الكل</button><button class="sm gold" id="crColSel">💰 تحصيل المحدّد</button><button class="sm pri" id="crPrintSel">🖨 طباعة المحدّد</button><span class="mut small" id="crSelInfo" style="margin-inline-start:8px"></span>`);
     return `<div class="note" style="margin:0 0 12px">الآجل = ما لم يُدفع من فاتورة البيع (غير وصفتي) على حساب العميل في أوريجا، مثل تمارا وحسابات الموظفين والجهات. التحصيل يُقرأ تلقائياً من سندات القبض في أوريجا، ويمكنك تسجيل التحصيل الشهري (مثل تسوية تمارا) مع العمولة المخصومة. يُوزَّع التحصيل على أقدم الفواتير أولاً.</div>
     <div class="kpis">${kpi('إجمالي الآجل المستحق', fm(tot, 2) + ' ر.س', 'hl')}${kpi('تابي / تمارا', fm(byT('bnpl'), 2) + ' ر.س')}${kpi('الموظفون', fm(byT('staff'), 2) + ' ر.س')}${kpi('الجهات والعملاء', fm(byT('org') + byT('cust'), 2) + ' ر.س')}${kpi('متأخر عن موعده', fm(late, 2) + ' ر.س', late > .005 ? 'bad' : 'ok')}${kpi('المحصّل في ' + mName(m), fm(colM, 2) + ' ر.س', '', feeM ? 'عمولات ' + fm(feeM, 2) : '')}</div>
     <div class="card cr-bar"><label>الشهر <select id="crM">${months.slice().reverse().map(x => `<option value="${x}" ${x === m ? 'selected' : ''}>${mName(x)}</option>`).join('')}</select></label>
       <div class="tgl-grp"><button data-sub="crT" data-v="" class="${!ft ? 'on' : ''}">الكل</button>${CR_TYPES.map(t => `<button data-sub="crT" data-v="${t[0]}" class="${ft === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>
       <span class="sp"></span><button id="crXls">Excel</button></div>
+    ${invCard}
     <div class="grid g2">
       ${card('الحركة الشهرية للآجل — ' + mName(m), `<div class="tw"><table class="dy-t cr-t"><thead><tr><th>الحساب</th><th>النوع</th><th>رصيد أول الشهر</th><th>آجل الشهر</th><th>مرتجع</th><th>المحصّل</th><th>عمولة/رسوم</th><th>رصيد آخر الشهر</th><th>موعد التحصيل</th><th>الحالة</th></tr></thead><tbody>${rows || '<tr><td colspan="10" class="mut">لا توجد حركة آجل في هذا الشهر</td></tr>'}</tbody>
         <tfoot><tr><td colspan="2">الإجمالي</td><td class="n">${fm(sum1('open'), 2)}</td><td class="n">${fm(sum1('s'), 2)}</td><td class="n">${fm(sum1('r'), 2)}</td><td class="n">${fm(sum1('c'), 2)}</td><td class="n">${fm(sum1('f'), 2)}</td><td class="n">${fm(sum1('close'), 2)}</td><td colspan="2"></td></tr></tfoot></table></div>`)}
@@ -121,6 +146,39 @@ PAGES.credit = {
     document.querySelectorAll('[data-crdel]').forEach(b => b.onclick = () => { if (!confirm('حذف هذا التحصيل؟')) return; CR.col = CR.col.filter(x => x.id !== b.dataset.crdel); crSave(); render(); });
     document.querySelectorAll('[data-crday]').forEach(i => i.onchange = () => { const k = i.dataset.crday; CR.cfg[k] = { ...(CR.cfg[k] || {}), day: Math.max(1, Math.min(31, +i.value || 10)) }; crSave(); render(); });
     e('crXls').onclick = crExcel;
+    // ---- تحديد الفواتير: تحصيل أو طباعة المحدّد ----
+    S.sub.crSel ||= {};
+    const selInv = () => (S._crInv || []).filter(iv => S.sub.crSel[iv.id]);
+    const crSelInfo = () => { const inv = selInv(); const el = e('crSelInfo'); if (el) el.textContent = inv.length ? `محدّد: ${inv.length} فاتورة — ${fm(sum(inv, iv => iv.left), 2)} ر.س` : 'لم تُحدَّد فواتير'; };
+    document.querySelectorAll('.cr-ck').forEach(cb => cb.onchange = () => { if (cb.checked) S.sub.crSel[cb.dataset.crck] = 1; else delete S.sub.crSel[cb.dataset.crck]; crSelInfo(); });
+    e('crSelAll') && (e('crSelAll').onclick = () => { const inv = S._crInv || []; const allSel = inv.length && inv.every(iv => S.sub.crSel[iv.id]); S.sub.crSel = {}; if (!allSel) inv.forEach(iv => S.sub.crSel[iv.id] = 1); document.querySelectorAll('.cr-ck').forEach(cb => cb.checked = !!S.sub.crSel[cb.dataset.crck]); crSelInfo(); });
+    e('crColSel') && (e('crColSel').onclick = () => {
+      const inv = selInv(); if (!inv.length) return toast('حدّد فواتير أولاً');
+      const byAcc = {}; for (const iv of inv) { (byAcc[iv.acctKey] ||= { name: iv.acctName, amt: 0, ids: [] }); byAcc[iv.acctKey].amt += iv.left; byAcc[iv.acctKey].ids.push(iv.id); }
+      const total = sum(inv, iv => iv.left), nAcc = Object.keys(byAcc).length;
+      if (!confirm(`تسجيل تحصيل ${inv.length} فاتورة بإجمالي ${fm(total, 2)} ر.س على ${nAcc} حساب بتاريخ اليوم؟\n(للتمارا/تابي: يُسجَّل المبلغ كاملاً؛ يمكنك تعديل العمولة لاحقاً من «تسجيل تحصيل».)`)) return;
+      for (const key in byAcc) { const b = byAcc[key]; CR.col.push({ id: uid(), d: TODAY, key, name: b.name, m: TODAY.slice(0, 7), amt: r2(b.amt), fee: 0, note: 'تحصيل فواتير محدّدة: ' + b.ids.map(x => '#' + x).join('، ') }); }
+      crSave(); S.sub.crSel = {}; toast('تم تسجيل تحصيل ' + inv.length + ' فاتورة'); render();
+    });
+    e('crPrintSel') && (e('crPrintSel').onclick = () => {
+      const inv = selInv(); if (!inv.length) return toast('حدّد فواتير أولاً');
+      const rows = inv.slice().sort((a, b) => (a.d + String(a.m).padStart(5, '0')) < (b.d + String(b.m).padStart(5, '0')) ? 1 : -1);
+      S.tables['tCrSel'] = {
+        title: 'فواتير آجلة محدّدة للتحصيل', sheet: 'فواتير آجلة', pg: 0, q: '', sort: null, rows, view: rows,
+        cols: [
+          { h: 'التاريخ والوقت', k: iv => iv.d + (iv.m >= 0 ? ' ' + crHM(iv.m) : '') },
+          { h: 'رقم الفاتورة', k: 'id', t: 'int' },
+          { h: 'الحساب / العميل', k: iv => iv.acctName + (iv.cust && iv.cust !== iv.acctName ? ' — ' + iv.cust : ''), wrap: 1 },
+          { h: 'النوع', k: 'typeName' },
+          { h: 'إجمالي الفاتورة', k: 'tot', t: 'money', sum: 1 },
+          { h: 'المتبقي (آجل)', k: 'left', t: 'money', sum: 1 },
+          { h: 'موعد التحصيل', k: iv => iv.due || '—' },
+          { h: 'العمر (يوم)', k: 'age', t: 'int' }
+        ]
+      };
+      if (typeof openPrint === 'function') openPrint('tCrSel'); else toast('الطباعة غير متاحة');
+    });
+    crSelInfo();
     // رسم شهري
     const ms = [...new Set(L.flatMap(o => [...o.inv, ...o.col].map(x => x.d.slice(0, 7))))].sort().slice(-12);
     chart('crCh', 'bar', { labels: ms.map(mName), datasets: [{ label: 'آجل جديد', data: ms.map(mm => sum(L, o => crMonth(o, mm).s - crMonth(o, mm).r)), backgroundColor: GOLD, borderRadius: 5 }, { label: 'المحصّل', data: ms.map(mm => sum(L, o => crMonth(o, mm).c)), backgroundColor: '#12805a', borderRadius: 5 }, { label: 'العمولات', data: ms.map(mm => sum(L, o => crMonth(o, mm).f)), backgroundColor: '#c0392b', borderRadius: 5 }, { type: 'line', label: 'رصيد الآجل آخر الشهر', data: ms.map(mm => sum(L, o => crMonth(o, mm).close)), borderColor: NAVY, backgroundColor: NAVY, tension: .3 }] }, {});
