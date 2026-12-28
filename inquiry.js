@@ -52,6 +52,10 @@
     const sd = dn(s); if (sd.length >= 6) { for (const id in P) if (dn(P[id].code) === sd) return P[id]; }
     return null;
   }
+  // جسر لتبويب الملصقات (iframe) — يجلب بيانات الصنف من أوريجا بالباركود/QR؛ السعر = سعر الجمهور (بعد الخصم)
+  window.sultanProductByCode = function (scan) {
+    try { if (!S.D || !S.D.P) return null; const p = byCode(String(scan == null ? '' : scan)); return p ? { id: p.id, code: p.code || '', name: p.name || '', price: +p.price || 0 } : null; } catch (e) { return null; }
+  };
   function searchName(q) {
     const toks = nn(q).split(' ').filter(w => w.length >= 2); if (!toks.length) return [];
     const P = S.D.P, out = [];
@@ -324,6 +328,8 @@
   if (!document.getElementById('jardCss')) {
     const st = document.createElement('style'); st.id = 'jardCss';
     st.textContent = `.iq-modetabs{margin-bottom:14px}
+    .iq-labels-wrap{margin-top:4px}
+    .iq-labels-frame{width:100%;height:calc(100vh - 230px);min-height:560px;border:1px solid #e1e8f2;border-radius:12px;background:#fff;display:block}
     .jard-scan-lbl{display:block;font-weight:700;color:#1A2D5A;margin-bottom:6px}
     .jard-scan{width:100%;min-height:52px;font-size:18px;border:2px solid #2EB6E8;border-radius:12px;padding:0 14px;font-family:inherit;outline:none}
     .jard-scan:focus{border-color:#1A2D5A;box-shadow:0 0 0 3px #2eb6e833}
@@ -463,8 +469,9 @@
     html() {
       if (!S.D) return '<div class="empty">لا توجد بيانات بعد — اضغط «تحديث البيانات».</div>';
       const mode = S.sub.iqMode || 'inq';
-      const modeTabs = `<div class="hub-tabs iq-modetabs"><button data-sub="iqMode" data-v="inq" class="${mode === 'inq' ? 'on' : ''}">🔎 استعلام عن صنف</button><button data-sub="iqMode" data-v="jard" class="${mode === 'jard' ? 'on' : ''}">📦 الجرد</button></div>`;
+      const modeTabs = `<div class="hub-tabs iq-modetabs"><button data-sub="iqMode" data-v="inq" class="${mode === 'inq' ? 'on' : ''}">🔎 استعلام عن صنف</button><button data-sub="iqMode" data-v="jard" class="${mode === 'jard' ? 'on' : ''}">📦 الجرد</button><button data-sub="iqMode" data-v="labels" class="${mode === 'labels' ? 'on' : ''}">🏷️ الملصقات</button></div>`;
       if (mode === 'jard') return modeTabs + jardShell();
+      if (mode === 'labels') return modeTabs + `<div class="iq-labels-wrap"><iframe class="iq-labels-frame" src="shelf-labels.html?v=5" title="طباعة ملصقات الرف"></iframe></div>`;
       const q = IQ();
       return modeTabs + `<div class="iq-top">
         <div class="iq-scan"><span class="iq-ic">🔎</span><input id="iqIn" type="text" placeholder="امسح باركود أو QR، أو اكتب اسم الصنف أو جزءاً منه…" autocomplete="off" value="${esc(q.sel ? '' : (q.q || ''))}"><button id="iqClr" class="sm" title="مسح">✕</button></div>
@@ -472,7 +479,9 @@
       </div><div id="iqBody"></div>`;
     },
     after() {
-      if ((S.sub.iqMode || 'inq') === 'jard') { jardBind(); return; }
+      const _m = S.sub.iqMode || 'inq';
+      if (_m === 'jard') { jardBind(); return; }
+      if (_m === 'labels') return;
       const inp = $('#iqIn'), body = $('#iqBody'); if (!inp || !body) return;
       inp.focus();
       let t = null;
