@@ -124,7 +124,7 @@ const short = (s, n = 34) => (s = String(s || '')).length > n ? s.slice(0, n - 1
 // spec: {title, sheet, cols:[{k,h,t,sum,html,w}], rows, sort:{k,dir}}
 function table(id, spec) {
   S.tables[id] = { pg: 0, q: '', sort: spec.sort || null, ...spec };
-  return `<div class="tbl-tools"><input placeholder="بحث في الجدول…" data-tq="${id}"><span class="mut small" id="${id}-cnt"></span><span style="margin-inline-start:auto"></span><button class="sm" data-tx="${id}">تصدير Excel</button></div><div class="tw"><table id="${id}"></table></div><div class="pager" id="${id}-pg"></div>`;
+  return `<div class="tbl-tools"><input placeholder="بحث في الجدول…" data-tq="${id}"><span class="mut small" id="${id}-cnt"></span><span style="margin-inline-start:auto"></span><button class="sm" data-pdf="${id}">🖨 طباعة PDF</button> <button class="sm" data-tx="${id}">تصدير Excel</button></div><div class="tw"><table id="${id}"></table></div><div class="pager" id="${id}-pg"></div>`;
 }
 const cellVal = (c, r) => typeof c.k === 'function' ? c.k(r) : r[c.k];
 function drawTable(id) {
@@ -148,6 +148,101 @@ const periodText = () => `الفترة: ${S.from} إلى ${S.to} — ${MODE_N[S.
 async function exportSheets(filename, sheets) {
   try { const f = await window.api.saveExcel({ filename, pharmacy: S.set.pharmacy, subtitle: periodText(), sheets }); if (f) { toast('تم الحفظ: ' + f, 4000); window.api.openFile(f); } }
   catch (e) { toast('تعذّر التصدير: ' + e.message, 5000); }
+}
+
+/* ---------- طباعة PDF لأي جدول: معاينة + اختيار الأعمدة + خيارات الطباعة ---------- */
+function ensurePrintInfra() {
+  if (document.getElementById('printArea')) return;
+  document.body.appendChild(Object.assign(document.createElement('div'), { id: 'printArea' }));
+  document.head.appendChild(Object.assign(document.createElement('style'), { id: 'prPage', textContent: '@page{size:A4 landscape;margin:10mm}' }));
+  const css = document.createElement('style'); css.id = 'prCss';
+  css.textContent = `#printArea{display:none}
+  .pr-paper{background:#fff;color:#111;direction:rtl}
+  .pr-hdr{margin-bottom:10px;border-bottom:2px solid #1A2D5A;padding-bottom:6px}
+  .pr-ttl{font-size:18px;font-weight:800;color:#1A2D5A}
+  .pr-ph{font-weight:700;font-size:13px}.pr-sub,.pr-meta{font-size:11px;color:#555;margin-top:2px}
+  .pr-tbl{width:100%;border-collapse:collapse;direction:rtl}
+  .pr-tbl th,.pr-tbl td{border:1px solid #cfd6e4;padding:4px 6px;text-align:right}
+  .pr-tbl th{background:#1A2D5A;color:#fff;font-weight:700}
+  .pr-tbl tbody tr:nth-child(even){background:#f4f7fb}
+  .pr-tbl tfoot td{background:#eaf0f7;font-weight:800}
+  .pr-tbl .n{text-align:center}.pr-tbl thead{display:table-header-group}
+  @media print{body>*:not(#printArea){display:none !important}#printArea{display:block !important}.prv-ov{display:none !important}}
+  .prv-ov{position:fixed;inset:0;z-index:9300;display:none}.prv-ov.on{display:block}
+  .prv-bk{position:absolute;inset:0;background:rgba(10,20,45,.55)}
+  .prv-box{position:absolute;inset:3% 4%;background:#f5f7fb;border-radius:16px;box-shadow:0 24px 70px rgba(0,0,0,.4);display:flex;flex-direction:column;overflow:hidden}
+  .prv-top{display:flex;align-items:center;gap:10px;padding:12px 16px;background:#1A2D5A;color:#fff;flex:none}
+  .prv-top b{font-size:16px}.prv-sp{margin-inline-start:auto}
+  .prv-btn{min-height:40px;border:0;border-radius:10px;padding:0 16px;font-weight:800;cursor:pointer;font-family:inherit}
+  .prv-print{background:#C9A227;color:#1A2D5A}.prv-x{background:rgba(255,255,255,.16);color:#fff}
+  .prv-main{display:flex;gap:14px;padding:14px;overflow:auto;flex:1}
+  .prv-opt{flex:none;width:260px;background:#fff;border-radius:12px;padding:14px;overflow:auto;max-height:100%}
+  .prv-opt h4{margin:10px 0 6px;font-size:13px;color:#1A2D5A}.prv-opt h4:first-child{margin-top:0}
+  .prv-opt .row{display:flex;flex-wrap:wrap;gap:6px}
+  .prv-opt label.ck{display:flex;align-items:center;gap:6px;font-size:12px;width:100%;padding:3px 0;cursor:pointer}
+  .prv-opt input[type=text],.prv-opt select{width:100%;min-height:38px;border:1px solid #dde4ef;border-radius:8px;padding:0 8px;font-family:inherit;font-size:13px}
+  .prv-opt .seg{display:flex;gap:4px;width:100%}
+  .prv-opt .seg button{flex:1;min-height:36px;border:1px solid #dde4ef;background:#fff;border-radius:8px;cursor:pointer;font-family:inherit;font-size:12px}
+  .prv-opt .seg button.on{background:#1A2D5A;color:#fff;border-color:#1A2D5A}
+  .prv-pv{flex:1;overflow:auto;background:#9aa7bd;border-radius:12px;padding:16px;display:flex;justify-content:center}
+  .prv-pv .pr-paper{width:100%;max-width:1000px;padding:20px;box-shadow:0 6px 24px rgba(0,0,0,.25);border-radius:4px;height:fit-content}
+  @media(max-width:760px){.prv-main{flex-direction:column}.prv-opt{width:auto}.prv-box{inset:0;border-radius:0}}`;
+  document.head.appendChild(css);
+}
+const stripTags = s => String(s == null ? '' : s).replace(/<[^>]*>/g, '');
+const fmtCellP = (c, v) => c.t === 'money' ? fm(v, 2) : c.t === 'int' ? fm(v) : c.t === 'num' ? f2(v) : c.t === 'pct' ? pc(v) : esc(v == null ? '' : v);
+function buildPrintHtml(T, o, lim) {
+  const cols = o.cols, all = o.rows, capped = lim && all.length > lim, rows = capped ? all.slice(0, lim) : all;
+  const head = `<tr>${cols.map(c => `<th>${esc(c.h)}</th>`).join('')}</tr>`;
+  const body = all.length ? rows.map(r => `<tr>${cols.map(c => { const v = cellVal(c, r); const t = c.html ? stripTags(c.html(r)) : fmtCellP(c, v); return `<td class="${c.t && c.t !== 'text' ? 'n' : ''}">${t}</td>`; }).join('')}</tr>`).join('') : `<tr><td colspan="${cols.length}" style="text-align:center;padding:14px">لا توجد بيانات</td></tr>`;
+  const foot = o.totals && cols.some(c => c.sum) && all.length ? `<tfoot><tr>${cols.map((c, i) => `<td class="n">${i === 0 ? 'الإجمالي' : c.sum ? fmtCellP(c, sum(all, r => +cellVal(c, r) || 0)) : ''}</td>`).join('')}</tr></tfoot>` : '';
+  const hdr = o.headerInfo
+    ? `<div class="pr-hdr"><div class="pr-ph">${esc(S.set.pharmacy || '')}</div><div class="pr-ttl">${esc(o.title)}</div><div class="pr-sub">${esc(periodText())}</div><div class="pr-meta">عدد السجلات: ${fm(all.length)} — طُبع: ${new Date().toLocaleString('ar-SA-u-nu-latn')}</div></div>`
+    : `<div class="pr-hdr"><div class="pr-ttl">${esc(o.title)}</div></div>`;
+  const note = capped ? `<div class="pr-meta" style="margin-top:8px">↑ المعاينة تعرض أول ${fm(lim)} من ${fm(all.length)} صفاً — الطباعة تشمل الجميع.</div>` : '';
+  return `<div class="pr-paper"><style>@media print{.pr-tbl{font-size:${o.fontPx}px}}</style>${hdr}<table class="pr-tbl" style="font-size:${o.fontPx}px"><thead>${head}</thead><tbody>${body}</tbody>${foot}</table>${note}</div>`;
+}
+function openPrint(id) {
+  const T = S.tables[id]; if (!T) return; ensurePrintInfra();
+  const st = { title: T.title || 'قائمة', cols: T.cols.map(() => true), orient: T.cols.length > 6 ? 'landscape' : 'portrait', paper: 'A4', fontPx: 11, scope: 'view', totals: true, headerInfo: true };
+  let ov = document.getElementById('prvOv');
+  if (!ov) { ov = document.createElement('div'); ov.id = 'prvOv'; ov.className = 'prv-ov'; document.body.appendChild(ov); }
+  const rowsOf = () => st.scope === 'all' ? T.rows : (T.view || T.rows);
+  const selCols = () => T.cols.filter((c, i) => st.cols[i]);
+  const opts = () => ({ title: st.title, cols: selCols(), rows: rowsOf(), totals: st.totals, headerInfo: st.headerInfo, fontPx: st.fontPx });
+  const renderPv = () => { const pv = ov.querySelector('.prv-pv'); if (pv) pv.innerHTML = selCols().length ? buildPrintHtml(T, opts(), 200) : '<div style="color:#fff;padding:20px">اختر عموداً واحداً على الأقل</div>'; };
+  ov.innerHTML = `<div class="prv-bk"></div><div class="prv-box">
+    <div class="prv-top"><b>معاينة الطباعة — ${esc(T.title || '')}</b><span class="prv-sp"></span>
+      <button class="prv-btn prv-print">🖨 طباعة / حفظ PDF</button><button class="prv-btn prv-x">إغلاق</button></div>
+    <div class="prv-main"><div class="prv-opt">
+      <h4>العنوان</h4><div class="row"><input type="text" id="prTitle" value="${esc(st.title)}"></div>
+      <h4>الأعمدة المطبوعة</h4><div class="row" id="prCols">${T.cols.map((c, i) => `<label class="ck"><input type="checkbox" data-col="${i}" checked> ${esc(c.h)}</label>`).join('')}</div>
+      <h4>الاتجاه</h4><div class="row"><div class="seg" id="prOrient"><button data-o="portrait" class="${st.orient === 'portrait' ? 'on' : ''}">عمودي</button><button data-o="landscape" class="${st.orient === 'landscape' ? 'on' : ''}">أفقي</button></div></div>
+      <h4>حجم الورق</h4><div class="row"><select id="prPaper"><option>A4</option><option>A3</option><option>Letter</option></select></div>
+      <h4>حجم الخط</h4><div class="row"><div class="seg" id="prFont"><button data-f="9">صغير</button><button data-f="11" class="on">متوسط</button><button data-f="13">كبير</button></div></div>
+      <h4>الصفوف</h4><div class="row"><div class="seg" id="prScope"><button data-s="view" class="on">المعروضة</button><button data-s="all">كل الصفوف</button></div></div>
+      <h4>خيارات</h4>
+      <label class="ck"><input type="checkbox" id="prTot" checked> إظهار صف الإجمالي</label>
+      <label class="ck"><input type="checkbox" id="prHdr" checked> ترويسة (الصيدلية + الفترة)</label>
+    </div><div class="prv-pv"></div></div></div>`;
+  ov.classList.add('on'); renderPv();
+  const close = () => ov.classList.remove('on');
+  const seg = (sel, key, cb) => { ov.querySelector(sel).onclick = e => { const b = e.target.closest('[data-' + key + ']'); if (!b) return;[...e.currentTarget.children].forEach(x => x.classList.toggle('on', x === b)); cb(b.dataset[key]); }; };
+  ov.querySelector('.prv-bk').onclick = close; ov.querySelector('.prv-x').onclick = close;
+  ov.querySelector('#prTitle').oninput = e => { st.title = e.target.value; renderPv(); };
+  ov.querySelector('#prCols').onchange = e => { const i = e.target.dataset.col; if (i != null) { st.cols[+i] = e.target.checked; renderPv(); } };
+  seg('#prOrient', 'o', v => st.orient = v);
+  ov.querySelector('#prPaper').onchange = e => st.paper = e.target.value;
+  seg('#prFont', 'f', v => { st.fontPx = +v; renderPv(); });
+  seg('#prScope', 's', v => { st.scope = v; renderPv(); });
+  ov.querySelector('#prTot').onchange = e => { st.totals = e.target.checked; renderPv(); };
+  ov.querySelector('#prHdr').onchange = e => { st.headerInfo = e.target.checked; renderPv(); };
+  ov.querySelector('.prv-print').onclick = () => {
+    if (!selCols().length) return toast('اختر عموداً واحداً على الأقل');
+    document.getElementById('prPage').textContent = `@page{size:${st.paper} ${st.orient};margin:10mm}`;
+    document.getElementById('printArea').innerHTML = buildPrintHtml(T, opts());
+    close(); setTimeout(() => window.print(), 180);
+  };
 }
 
 /* ================= تقارير قابلة لإعادة الاستخدام (للصفحات والتصدير) ================= */
@@ -1067,7 +1162,7 @@ function setPreset(v) {
 }
 function bind() {
   document.addEventListener('click', async e => {
-    const b = e.target.closest('[data-page],[data-sub],[data-tx],[data-pg],[data-th],[data-al],[data-cdel],#modeSeg button,#mkImport,#saveSet,#pickBk,#bulkWa,#kpiXs,#kpiXp,#waSend,#waCancel,#copyMid,#activate,#pickLogo,#rmLogo,#cAdd,#wzSave,#wzPick'); if (!b) return;
+    const b = e.target.closest('[data-page],[data-sub],[data-tx],[data-pdf],[data-pg],[data-th],[data-al],[data-cdel],#modeSeg button,#mkImport,#saveSet,#pickBk,#bulkWa,#kpiXs,#kpiXp,#waSend,#waCancel,#copyMid,#activate,#pickLogo,#rmLogo,#cAdd,#wzSave,#wzPick'); if (!b) return;
     if (b.dataset.al) openWa('one', b.dataset.al);
     else if (b.dataset.cdel) { S.contacts.splice(+b.dataset.cdel, 1); await window.api.setContacts(S.contacts); render(); }
     else if (b.id === 'bulkWa') openWa('list', 'مدير المشتريات');
@@ -1085,6 +1180,7 @@ function bind() {
     else if (b.dataset.page) go(b.dataset.page);
     else if (b.dataset.sub) { S.sub[b.dataset.sub] = b.dataset.v; render(); }
     else if (b.dataset.tx) { const T = S.tables[b.dataset.tx]; exportSheets(`${T.title} ${S.from} إلى ${S.to}.xlsx`, [sheetOf(T)]); }
+    else if (b.dataset.pdf) openPrint(b.dataset.pdf);
     else if (b.dataset.pg) { const T = S.tables[b.dataset.pg]; T.pg = Math.max(0, T.pg + +b.dataset.d); drawTable(b.dataset.pg); }
     else if (b.dataset.th) { const T = S.tables[b.dataset.th], h = b.dataset.h; T.sort = T.sort && T.sort.k === h ? { k: h, dir: -T.sort.dir } : { k: h, dir: -1 }; drawTable(b.dataset.th); }
     else if (b.dataset.mode) { $$('#modeSeg button').forEach(x => x.classList.toggle('on', x === b)); S.mode = b.dataset.mode; S.cache = {}; render(); }
