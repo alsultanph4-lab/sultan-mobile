@@ -10,6 +10,20 @@ window.__MOBILE = true; // علامة الجوال: يوقف رصد تغييرا
 
   let _resolve; const UNLOCKED = new Promise(r => { _resolve = r; }); let PAYLOAD = null;
 
+  /* ---------- كود الصيدلية (متعدّد الصيدليات) ----------
+     الرابط ?p=كود يحدّد الصيدلية، ويُحفظ في الجهاز ليعمل التطبيق المثبّت لاحقاً بلا باراميتر.
+     بلا كود: يُحمّل data.json (صيدلية السلطان الافتراضية) حفاظاً على التوافق. */
+  function phCode() {
+    try {
+      let u = new URLSearchParams(location.search).get('p');
+      if (u) { u = u.trim().toLowerCase().replace(/[^a-z0-9_-]/g, ''); if (u) { try { localStorage.setItem('sl_ph', u); } catch (e) { } return u; } }
+      const s = localStorage.getItem('sl_ph'); if (s) return s;
+    } catch (e) { }
+    return '';
+  }
+  function dataURL() { const c = phCode(); return c ? ('data/' + c + '.json') : 'data.json'; }
+  window.__phCode = phCode;
+
   /* ---------- فك التشفير ---------- */
   const b64d = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
   async function deriveKey(pin, salt) {
@@ -44,16 +58,19 @@ window.__MOBILE = true; // علامة الجوال: يوقف رصد تغييرا
     ov.innerHTML = `<div class="pin-box"><div class="pin-logo">س</div><h2>صيدلية السلطان</h2><p>أدخل رمز الدخول لعرض بيانات لوحة التحكم</p>
       <input id="pinIn" type="password" inputmode="numeric" autocomplete="off" placeholder="رمز الدخول">
       <button id="pinGo">دخول</button>${err ? `<div class="pin-err">${err}</div>` : ''}
-      <div class="pin-foot">البيانات مشفّرة ولا تُفتح إلا برمزك</div></div>`;
+      <div class="pin-foot">البيانات مشفّرة ولا تُفتح إلا برمزك${phCode() ? ` · كود الصيدلية: <b>${phCode()}</b>` : ''}</div></div>`;
     const inp = document.getElementById('pinIn'), go = document.getElementById('pinGo');
     setTimeout(() => inp && inp.focus(), 150);
     const submit = async () => {
       const pin = (inp.value || '').trim(); if (!pin) return; go.disabled = true; go.textContent = 'جارٍ الفتح…';
       try {
-        const r = await fetch('data.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) throw new Error('fetch'); const enc = await r.json();
+        const r = await fetch(dataURL() + '?t=' + Date.now(), { cache: 'no-store' });
+        if (r.status === 404) throw { noData: 1 };
+        if (!r.ok) throw new Error('fetch');
+        const enc = await r.json();
         const p = await decrypt(pin, enc);
         PAYLOAD = p; try { ov.remove(); } catch (e) { } _resolve(p);
-      } catch (e) { go.disabled = false; go.textContent = 'دخول'; showPin('رمز غير صحيح أو تعذّر فتح البيانات'); }
+      } catch (e) { go.disabled = false; go.textContent = 'دخول'; showPin(e && e.noData ? 'لا توجد بيانات لهذه الصيدلية بعد. تواصل مع المزوّد.' : 'رمز غير صحيح أو تعذّر فتح البيانات'); }
     };
     go.onclick = submit; inp.onkeydown = e => { if (e.key === 'Enter') submit(); };
   }
